@@ -1,5 +1,5 @@
 {
-  "name": "stripe-insiders",
+  "name": "stripe-early-access",
   "description": "Early access to the latest Stripe skills and MCP server, straight from stripe/ai. Unreviewed builds for people who want to test new things.",
   "owner": {
     "name": "Stripe",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "stripe",
-      "displayName": "Stripe (Insiders)",
+      "displayName": "Stripe (Early Access)",
       "source": "./providers/claude/plugin/",
       "description": "The latest Stripe skills and MCP server, ahead of marketplace review. For testing; may change or break.",
       "version": "0.15.5",
@@ -17,7 +17,7 @@
       },
       "homepage": "https://github.com/stripe/ai/tree/main/.claude-plugin",
       "category": "development",
-      "tags": ["stripe", "payments", "insiders", "early-access"]
+      "tags": ["stripe", "payments", "early-access"]
     }
   ]
 }
