@@ -27,14 +27,14 @@ If the user needs details about financial accounts, read [Money Management](http
 
 Eligible transfers take priority. If the sender has no eligible financial account or the recipient has no eligible transfer destination, `stripe pay` offers the recipient’s configured payment link, if available. Insufficient funds and currency errors alone don’t trigger this fallback.
 
-For `status: payment_link_available` and `transfer_sent: false`, give the user `payment_link_url` to complete payment in Checkout, where they must enter the amount and check the currency. Transfer arguments don’t carry over. Don’t report payment success from returning or opening the URL, or rerun with `--yes` to pay the link.
+For `status: payment_link_available` and `transfer_sent: false`, give the user `payment_link_url` to complete payment in Checkout, where they must enter the amount and check the currency. Transfer arguments don’t carry over. Don’t report payment success from returning or opening the URL, or rerun with `-y` to pay the link.
 
 ## Safety Rules
 
 1. Don’t send money unless the user explicitly asks you to make the transfer.
 2. Before running a command that can send money, show the exact `stripe pay ...` command you plan to run and get confirmation.
-3. Use `--agent` or `--json` first so the user can review the transfer details.
-4. Don’t pass `-y` or `--yes` until after the user confirms the reviewed transfer.
+3. Use `--format json --dry-run` to review without sending money or submitting an approval request.
+4. If the command returns `confirmation_required`, review the details with the user, then rerun the same command with `-y`. For pending approvals, give the user the Dashboard link and follow the returned next steps.
 5. Don’t guess at the user’s intent. Don’t guess at the username, financial account ID, amount, currency, internal note, memo, or any other detail. Always confirm with the user.
 6. Don’t print full API keys back to the user.
 
