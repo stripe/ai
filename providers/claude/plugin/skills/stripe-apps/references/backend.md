@@ -78,7 +78,7 @@ For firewall allowlisting of inbound webhook traffic, see https://docs.stripe.co
 
 ### Limits and restrictions
 
-- Maximum **10 secrets per scope** (account and user separately)
+- Maximum **25 secrets per scope** (account and user separately)
 - Always list and delete before adding more if approaching the limit
 - Do **not** store PCI-sensitive data (card numbers, CVVs, bank account numbers)
 
