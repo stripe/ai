@@ -64,4 +64,4 @@ Key facts:
 
 - Use `user` scope for per-user onboarding state
 - Use `account` scope for account-wide configuration
-- Maximum 10 secrets per scope
+- Maximum 25 secrets per scope
