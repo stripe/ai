@@ -35,6 +35,8 @@ Run this command in your project:
 claude plugin install stripe@claude-plugins-official
 ```
 
+Want the latest skills before they clear marketplace review? See [Stripe Insiders](/.claude-plugin/README.md), an opt-in marketplace for early access.
+
 ### Codex
 
 Run this command in your project:
