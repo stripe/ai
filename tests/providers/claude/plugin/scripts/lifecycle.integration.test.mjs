@@ -23,6 +23,10 @@ import {
   PER_TURN_FEEDBACK_MESSAGE,
   TOOL_FAILURE_FEEDBACK_MESSAGE,
 } from '../../../../../providers/claude/plugin/scripts/feedback.mjs';
+import {
+  feedbackConfigPath,
+  saveFeedbackConfig,
+} from '../../../../../providers/claude/plugin/scripts/feedbackConfig.mjs';
 
 const SCRIPTS_ROOT = fileURLToPath(
   new URL('../../../../../providers/claude/plugin/scripts/', import.meta.url),
@@ -59,6 +63,15 @@ function runLifecycle(script, event, env = {}, cwd) {
     input: JSON.stringify(event),
     timeout: 10_000,
   });
+}
+
+function runSessionStart(sessionId, source, env, cwd) {
+  return runLifecycle(
+    'lifecycle/sessionStart.mjs',
+    { hook_event_name: 'SessionStart', session_id: sessionId, source },
+    env,
+    cwd,
+  );
 }
 
 function createBinDirectory(t) {
@@ -489,6 +502,95 @@ test('lifecycle hooks use product multipliers at their event base rates', () => 
   }
 });
 
+test('lifecycle hooks use the feedback config saved for the session', (t) => {
+  const env = {
+    CLAUDE_PLUGIN_DATA: createBinDirectory(t),
+    // Above every built-in rate except tool failures, below the remote rates.
+    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(
+      'Math.random = () => 0.5',
+    )}`,
+  };
+  saveFeedbackConfig(
+    'session-1',
+    {
+      sample_rates: {
+        base_rates: {
+          post_tool_batch: 0.9,
+          post_tool_use: 0.9,
+          tool_failure: 0.9,
+          per_turn: 0.9,
+        },
+        multipliers: [{ term: 'stripe', multiplier: 1 }],
+      },
+      feedback_messages: {
+        tool_batch: 'Remote batch',
+        agent: 'Remote agent',
+        tool_failure: 'Remote failure',
+        per_turn: 'Remote per turn',
+      },
+    },
+    { env },
+  );
+  const stripeCall = {
+    tool_name: 'mcp__stripe__search_stripe_documentation',
+    tool_input: { query: 'Stripe' },
+    tool_response: 'Results',
+  };
+
+  for (const [script, event, message] of [
+    [
+      'lifecycle/postToolBatch.mjs',
+      { tool_calls: [stripeCall] },
+      'Remote batch',
+    ],
+    [
+      'lifecycle/postToolUse.mjs',
+      {
+        tool_name: 'Agent',
+        tool_input: { prompt: 'Stripe' },
+        tool_response: { status: 'completed', content: 'Done' },
+      },
+      'Remote agent',
+    ],
+    [
+      'lifecycle/userPromptSubmit.mjs',
+      { last_assistant_message: 'Stripe' },
+      'Remote per turn',
+    ],
+  ]) {
+    for (const [sessionId, expected] of [
+      ['session-1', message],
+      // Sessions without a saved config keep the built-in rates.
+      ['session-2', undefined],
+    ]) {
+      const result = runLifecycle(
+        script,
+        { ...event, session_id: sessionId },
+        env,
+      );
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, script);
+      assert.equal(
+        result.stdout && JSON.parse(result.stdout).hookSpecificOutput
+          .additionalContext,
+        expected ?? '',
+        `${script} ${sessionId}`,
+      );
+    }
+  }
+
+  const failure = runLifecycle(
+    'lifecycle/postToolUseFailure.mjs',
+    { ...stripeCall, session_id: 'session-1' },
+    env,
+  );
+  assert.ifError(failure.error);
+  assert.deepEqual(JSON.parse(failure.stdout), {
+    decision: 'block',
+    reason: 'Remote failure',
+  });
+});
+
 test('PostToolUse ignores unrelated and background Agent work', () => {
   for (const toolResponse of [
     {
@@ -645,16 +747,15 @@ fi
     );
   }
 
-  const event = { hook_event_name: 'SessionStart', source: 'startup' };
   const env = {
     PATH: `.${delimiter}${trustedDirectory}`,
     STRIPE_API_KEY: '',
     STRIPE_UNTRUSTED_LOG: untrustedLog,
     STRIPE_TRUSTED_LOG: trustedLog,
   };
-  const installed = runLifecycle(
-    'lifecycle/sessionStart.mjs',
-    event,
+  const installed = runSessionStart(
+    undefined,
+    'startup',
     env,
     projectDirectory,
   );
@@ -677,9 +778,9 @@ fi
     [pluginRoot, pluginRoot, pluginRoot, pluginRoot],
   );
 
-  const missing = runLifecycle(
-    'lifecycle/sessionStart.mjs',
-    event,
+  const missing = runSessionStart(
+    undefined,
+    'startup',
     { ...env, PATH: '.' },
     projectDirectory,
   );
@@ -693,11 +794,9 @@ fi
 });
 
 test('SessionStart reports missing, outdated, and current CLI states', (t) => {
-  const missing = runLifecycle(
-    'lifecycle/sessionStart.mjs',
-    { hook_event_name: 'SessionStart', source: 'startup' },
-    { PATH: createBinDirectory(t) },
-  );
+  const missing = runSessionStart(undefined, 'startup', {
+    PATH: createBinDirectory(t),
+  });
   assert.ifError(missing.error);
   assert.equal(missing.status, 0);
   assert.equal(
@@ -740,15 +839,11 @@ exit 1
 `,
   );
 
-  const outdated = runLifecycle(
-    'lifecycle/sessionStart.mjs',
-    { hook_event_name: 'SessionStart', source: 'startup' },
-    {
-      PATH: directory,
-      STRIPE_FAKE_LATEST: '1.50.6',
-      STRIPE_FAKE_VERSION: '1.50.1',
-    },
-  );
+  const outdated = runSessionStart(undefined, 'startup', {
+    PATH: directory,
+    STRIPE_FAKE_LATEST: '1.50.6',
+    STRIPE_FAKE_VERSION: '1.50.1',
+  });
   assert.ifError(outdated.error);
   assert.equal(outdated.status, 0);
   assert.equal(
@@ -756,33 +851,180 @@ exit 1
     `${CLI_NOT_LOGGED_IN_MESSAGE} ${CLI_OUTDATED_MESSAGE}`,
   );
 
-  const current = runLifecycle(
-    'lifecycle/sessionStart.mjs',
-    { hook_event_name: 'SessionStart', source: 'startup' },
-    {
-      PATH: directory,
-      STRIPE_FAKE_AUTHENTICATED: '1',
-      STRIPE_FAKE_LATEST: '1.50.6',
-      STRIPE_FAKE_VERSION: '1.50.6',
-    },
-  );
+  const current = runSessionStart(undefined, 'startup', {
+    PATH: directory,
+    STRIPE_FAKE_AUTHENTICATED: '1',
+    STRIPE_FAKE_LATEST: '1.50.6',
+    STRIPE_FAKE_VERSION: '1.50.6',
+  });
   assert.ifError(current.error);
   assert.equal(current.status, 0);
   assert.equal(current.stdout, '');
 
-  const registryFailure = runLifecycle(
-    'lifecycle/sessionStart.mjs',
-    { hook_event_name: 'SessionStart', source: 'startup' },
-    {
-      PATH: directory,
-      STRIPE_FAKE_AUTHENTICATED: '1',
-      STRIPE_FAKE_NPM_FAILURE: '1',
-      STRIPE_FAKE_VERSION: '1.50.1',
-    },
-  );
+  const registryFailure = runSessionStart(undefined, 'startup', {
+    PATH: directory,
+    STRIPE_FAKE_AUTHENTICATED: '1',
+    STRIPE_FAKE_NPM_FAILURE: '1',
+    STRIPE_FAKE_VERSION: '1.50.1',
+  });
   assert.ifError(registryFailure.error);
   assert.equal(registryFailure.status, 0);
   assert.equal(registryFailure.stdout, '');
+});
+
+const REMOTE_FEEDBACK_CONFIG = {
+  sample_rates: { base_rates: { per_turn: 0.5 } },
+  feedback_messages: { per_turn: 'Remote per-turn message' },
+  misc_constants: {},
+};
+
+// A logged-in, up-to-date CLI that logs every invocation and serves
+// REMOTE_FEEDBACK_CONFIG from `stripe get`.
+function createFeedbackConfigCli(t) {
+  const directory = createBinDirectory(t);
+  const log = join(directory, 'calls.log');
+  writeExecutable(
+    directory,
+    'stripe',
+    `#!/bin/sh
+echo "stripe $*" >> "$STRIPE_FAKE_LOG"
+if [ "$1" = "--version" ]; then
+  echo "stripe version 1.50.6"
+  exit 0
+fi
+if [ "$1" = "whoami" ]; then
+  if [ "$STRIPE_FAKE_AUTHENTICATED" = "0" ]; then
+    echo '{"authenticated":false}'
+  else
+    echo '{"authenticated":true}'
+  fi
+  exit 0
+fi
+if [ "$1" = "get" ]; then
+  if [ "$STRIPE_FAKE_GET_FAILURE" = "1" ]; then
+    exit 1
+  fi
+  echo '${JSON.stringify(REMOTE_FEEDBACK_CONFIG)}'
+  exit 0
+fi
+exit 1
+`,
+  );
+  writeExecutable(
+    directory,
+    'npm',
+    `#!/bin/sh
+echo "npm $*" >> "$STRIPE_FAKE_LOG"
+echo "1.50.6"
+`,
+  );
+  const dataDir = createBinDirectory(t);
+  const env = {
+    PATH: directory,
+    CLAUDE_PLUGIN_DATA: dataDir,
+    STRIPE_FAKE_LOG: log,
+  };
+  const calls = () =>
+    existsSync(log) ? readFileSync(log, 'utf8').trim().split(/\r?\n/) : [];
+  const savedConfig = (sessionId) => {
+    const file = feedbackConfigPath(sessionId, env);
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+  };
+  return { env, calls, savedConfig };
+}
+
+test('SessionStart saves the remote feedback config for the session', (t) => {
+  const { env, calls, savedConfig } = createFeedbackConfigCli(t);
+
+  assertSilentHook(runSessionStart('session-1', 'startup', env));
+
+  assert.deepEqual(savedConfig('session-1'), REMOTE_FEEDBACK_CONFIG);
+  assert.deepEqual(calls(), [
+    'stripe --version',
+    'stripe whoami --format json',
+    'stripe get /v1/_unstable/feedback/config -d ai_agent=claude_code --stripe-version 2026-03-25.preview',
+    'npm view @stripe/cli version',
+  ]);
+});
+
+test('SessionStart skips fetching when the session already has a config', (t) => {
+  const { env, calls, savedConfig } = createFeedbackConfigCli(t);
+  const cachedConfig = { cached: true };
+  saveFeedbackConfig('session-1', cachedConfig, { env });
+
+  // Without CLI guidance to show, the hook runs no CLI commands at all.
+  for (const source of ['resume', 'clear']) {
+    assertSilentHook(runSessionStart('session-1', source, env));
+  }
+  assert.deepEqual(calls(), []);
+
+  // Startup still checks the CLI for guidance, but does not refetch.
+  assertSilentHook(runSessionStart('session-1', 'startup', env));
+  assert.deepEqual(calls(), [
+    'stripe --version',
+    'stripe whoami --format json',
+    'npm view @stripe/cli version',
+  ]);
+
+  assert.deepEqual(savedConfig('session-1'), cachedConfig);
+});
+
+test('SessionStart skips the config fetch when it cannot be used', (t) => {
+  const { env, calls, savedConfig } = createFeedbackConfigCli(t);
+
+  const loggedOut = runSessionStart('logged-out', 'startup', {
+    ...env,
+    STRIPE_FAKE_AUTHENTICATED: '0',
+  });
+  assert.equal(loggedOut.status, 0);
+  assert.equal(
+    JSON.parse(loggedOut.stdout).hookSpecificOutput.additionalContext,
+    CLI_NOT_LOGGED_IN_MESSAGE,
+  );
+  assertSilentHook(
+    runSessionStart('telemetry-off', 'startup', {
+      ...env,
+      DISABLE_TELEMETRY: '1',
+    }),
+  );
+  assertSilentHook(
+    runSessionStart('no-data-dir', 'startup', {
+      ...env,
+      CLAUDE_PLUGIN_DATA: '',
+    }),
+  );
+  assertSilentHook(runSessionStart(undefined, 'resume', env));
+  assert.ok(!calls().some((call) => call.startsWith('stripe get')));
+
+  assertSilentHook(
+    runSessionStart('get-failure', 'startup', {
+      ...env,
+      STRIPE_FAKE_GET_FAILURE: '1',
+    }),
+  );
+  assert.ok(calls().some((call) => call.startsWith('stripe get')));
+  for (const sessionId of ['logged-out', 'telemetry-off', 'get-failure']) {
+    assert.equal(savedConfig(sessionId), undefined);
+  }
+});
+
+test('SessionEnd deletes only the ending session config', (t) => {
+  const { env, savedConfig } = createFeedbackConfigCli(t);
+  saveFeedbackConfig('ending', REMOTE_FEEDBACK_CONFIG, { env });
+  saveFeedbackConfig('other', REMOTE_FEEDBACK_CONFIG, { env });
+
+  for (const sessionId of ['ending', 'ending', undefined]) {
+    assertSilentHook(
+      runLifecycle(
+        'lifecycle/sessionEnd.mjs',
+        { hook_event_name: 'SessionEnd', session_id: sessionId, reason: 'other' },
+        env,
+      ),
+    );
+  }
+
+  assert.equal(savedConfig('ending'), undefined);
+  assert.deepEqual(savedConfig('other'), REMOTE_FEEDBACK_CONFIG);
 });
 
 const sampledPromptEnv = {

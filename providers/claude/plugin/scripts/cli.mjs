@@ -86,7 +86,11 @@ export function cliLoggedIn(run = spawnSync) {
   }
 }
 
-export function reportSkillUsage(skillName, run = spawnSync) {
+export function reportSkillUsage(
+  skillName,
+  timeoutMs = CLI_COMMAND_TIMEOUT_MS,
+  run = spawnSync,
+) {
   const args = [
     'agent',
     'report_usage',
@@ -97,7 +101,7 @@ export function reportSkillUsage(skillName, run = spawnSync) {
   ];
 
   try {
-    run('stripe', args, silentCommandOptions);
+    run('stripe', args, { ...silentCommandOptions, timeout: timeoutMs });
   } catch {
     // Usage reporting must never affect the agent's work.
   }

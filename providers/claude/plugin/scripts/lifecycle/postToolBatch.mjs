@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { PER_BATCH_FEEDBACK_MESSAGE } from '../feedback.mjs';
+import { loadFeedbackConfig } from '../feedbackConfig.mjs';
 import { shouldSampleFeedback } from '../feedbackSampling.mjs';
 import {
   emitSoftContext,
@@ -15,7 +16,11 @@ await runHook(async () => {
   }
 
   const event = await readHookEvent();
-  if (shouldSampleFeedback('PostToolBatch', event)) {
-    emitSoftContext('PostToolBatch', PER_BATCH_FEEDBACK_MESSAGE);
+  const config = loadFeedbackConfig(event.session_id);
+  if (shouldSampleFeedback('PostToolBatch', event, Math.random, config)) {
+    emitSoftContext(
+      'PostToolBatch',
+      config?.feedback_messages?.tool_batch ?? PER_BATCH_FEEDBACK_MESSAGE,
+    );
   }
 });

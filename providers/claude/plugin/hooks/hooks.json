@@ -3,7 +3,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup",
+        "matcher": "startup|clear|resume",
         "hooks": [
           {
             "type": "command",
@@ -11,7 +11,21 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/scripts/lifecycle/sessionStart.mjs"
             ],
-            "timeout": 10
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/lifecycle/sessionEnd.mjs"
+            ],
+            "timeout": 5
           }
         ]
       }

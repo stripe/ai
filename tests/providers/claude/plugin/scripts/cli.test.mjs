@@ -63,7 +63,7 @@ test('guidance CLI checks opt out of telemetry without affecting usage reporting
   };
 
   getStripeCliGuidance(run);
-  reportSkillUsage('stripe-docs', run);
+  reportSkillUsage('stripe-docs', 3000, run);
 
   assert.deepEqual(
     calls.map(({ command, args }) => [command, args[0]]),
@@ -98,4 +98,3 @@ test('getStripeCliStatus skips whoami when the CLI is not installed', () => {
   });
   assert.deepEqual(calls, ['--version']);
 });
-
