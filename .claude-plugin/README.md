@@ -7,7 +7,7 @@ You can install the Stripe plugin straight from this repository instead of the o
 The plugin is named `stripe` in both places. If you already have it from the official marketplace, remove it first so you don't end up with duplicate skills and a duplicate MCP server:
 
 ```bash
-claude plugin uninstall stripe@claude-plugins-official
+claude plugin uninstall stripe@anthropic-plugin-directory
 ```
 
 ## Claude Code
