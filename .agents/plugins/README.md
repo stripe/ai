@@ -14,13 +14,13 @@ codex plugin remove stripe@openai-curated
 
 ```bash
 codex plugin marketplace add stripe/ai
-codex plugin add stripe@stripe-direct
+codex plugin add stripe@stripe-marketplace
 ```
 
 To update:
 
 ```bash
-codex plugin marketplace upgrade stripe-direct
+codex plugin marketplace upgrade stripe-marketplace
 ```
 
 You can also run `codex`, then `/plugins`, to browse plugins by marketplace. See [Build plugins](https://developers.openai.com/codex/plugins/build) in OpenAI's documentation for how Codex reads marketplaces from a repository.

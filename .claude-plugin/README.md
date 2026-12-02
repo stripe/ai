@@ -14,14 +14,14 @@ claude plugin uninstall stripe@claude-plugins-official
 
 ```bash
 claude plugin marketplace add stripe/ai
-claude plugin install stripe@stripe-direct
+claude plugin install stripe@stripe-marketplace
 ```
 
 To update:
 
 ```bash
-claude plugin marketplace update stripe-direct
-claude plugin update stripe@stripe-direct
+claude plugin marketplace update stripe-marketplace
+claude plugin update stripe@stripe-marketplace
 ```
 
 ## Claude on the web and the Claude desktop app
