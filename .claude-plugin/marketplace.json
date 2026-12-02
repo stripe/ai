@@ -9,7 +9,7 @@
       "name": "stripe",
       "source": "./providers/claude/plugin/",
       "description": "Stripe",
-      "version": "0.15.8",
+      "version": "0.15.9",
       "author": {
         "name": "Stripe"
       }
