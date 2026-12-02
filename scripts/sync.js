@@ -1,165 +1,211 @@
-const fs = require("fs").promises;
-const path = require("path");
-const { execSync } = require("child_process");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const fetchers = require("./fetch.js");
 
 const BASE_URL = "https://docs.stripe.com/.well-known/skills";
-
-const fetchText = (url) => {
-  try {
-    return execSync(
-      `curl -sf --user-agent "github.com/stripe/ai/skills" "${url}"`,
-      { encoding: "utf8" },
-    );
-  } catch (err) {
-    throw new Error(`Failed to fetch ${url}: ${err.message}`);
-  }
-};
-
-const fetchManifest = () => {
-  const text = fetchText(`${BASE_URL}/index.json`);
-  try {
-    return JSON.parse(text);
-  } catch (err) {
-    throw new Error(`Failed to parse manifest: ${err.message}`);
-  }
-};
-
+const REPO_ROOT = path.join(__dirname, "..");
 const PRESERVE_FILES = new Set(["README.md", ".gitkeep"]);
 const OMIT_FILES = new Set(["metadata.yaml"]);
 
-const cleanDirectory = async (dir) => {
-  const entries = await fs.readdir(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (PRESERVE_FILES.has(entry.name)) continue;
-    await fs.rm(path.join(dir, entry.name), { recursive: true, force: true });
+const BUNDLE_REFERENCES_FOR = { "stripe-projects": ["claude"] };
+
+const OUTPUTS = [
+  { name: "canonical", dir: "skills", versions: [] },
+  {
+    name: "claude",
+    dir: "providers/claude/plugin/skills",
+    versions: [
+      ".claude-plugin/marketplace.json",
+      "providers/claude/plugin/.claude-plugin/plugin.json",
+    ],
+  },
+  {
+    name: "cursor",
+    dir: "providers/cursor/plugin/skills",
+    versions: [
+      ".cursor-plugin/marketplace.json",
+      "providers/cursor/plugin/.cursor-plugin/plugin.json",
+    ],
+  },
+  {
+    name: "grok",
+    dir: "providers/grok/plugin/skills",
+    versions: [
+      ".grok-plugin/marketplace.json",
+      "providers/grok/plugin/.grok-plugin/plugin.json",
+    ],
+  },
+  {
+    name: "agent-plugins",
+    dir: "providers/agent-plugins/plugin/skills",
+    versions: ["providers/agent-plugins/plugin/plugin.json"],
+  },
+  {
+    name: "antigravity",
+    dir: "providers/antigravity/plugin/skills",
+    versions: ["providers/antigravity/plugin/plugin.json"],
+  },
+  {
+    name: "gemini",
+    dir: "providers/gemini/plugin/skills",
+    versions: ["providers/gemini/plugin/.gemini-plugin/plugin.json"],
+  },
+];
+
+async function readFiles(dir, prefix = "") {
+  const files = new Map();
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return files;
+    throw error;
   }
-};
-
-const REPO_ROOT = path.join(__dirname, "..");
-
-const SKILLS_DIR = path.join(__dirname, "../skills");
-const PLUGIN_SKILLS_DIRS = [
-  path.join(__dirname, "../providers/claude/plugin/skills"),
-  path.join(__dirname, "../providers/cursor/plugin/skills"),
-  path.join(__dirname, "../providers/grok/plugin/skills"),
-  path.join(__dirname, "../providers/agent-plugins/plugin/skills"),
-  path.join(__dirname, "../providers/antigravity/plugin/skills"),
-  path.join(__dirname, "../providers/gemini/plugin/skills"),
-];
-const ALL_OUTPUT_DIRS = [SKILLS_DIR, ...PLUGIN_SKILLS_DIRS];
-
-const VERSION_FILES = [
-  path.join(__dirname, "../.claude-plugin/marketplace.json"),
-  path.join(__dirname, "../providers/claude/plugin/.claude-plugin/plugin.json"),
-  path.join(__dirname, "../.cursor-plugin/marketplace.json"),
-  path.join(__dirname, "../providers/cursor/plugin/.cursor-plugin/plugin.json"),
-  path.join(__dirname, "../.grok-plugin/marketplace.json"),
-  path.join(__dirname, "../providers/grok/plugin/.grok-plugin/plugin.json"),
-  path.join(__dirname, "../providers/agent-plugins/plugin/plugin.json"),
-  path.join(__dirname, "../providers/antigravity/plugin/plugin.json"),
-  path.join(__dirname, "../providers/gemini/plugin/.gemini-plugin/plugin.json"),
-];
+  for (const entry of entries) {
+    if (!prefix && PRESERVE_FILES.has(entry.name)) continue;
+    const relative = prefix + entry.name;
+    if (entry.isDirectory()) {
+      for (const [file, content] of await readFiles(
+        path.join(dir, entry.name),
+        `${relative}/`,
+      )) {
+        files.set(file, content);
+      }
+    } else {
+      files.set(
+        relative,
+        await fs.readFile(path.join(dir, entry.name), "utf8"),
+      );
+    }
+  }
+  return files;
+}
 
 const bumpVersion = (version, type) => {
   const [major, minor, patch] = version.split(".").map(Number);
-  if (type === "minor") return `${major}.${minor + 1}.0`;
-  return `${major}.${minor}.${patch + 1}`;
+  return type === "minor"
+    ? `${major}.${minor + 1}.0`
+    : `${major}.${minor}.${patch + 1}`;
 };
 
-const updateVersionFile = async (filePath, bumpType, skills) => {
-  const raw = await fs.readFile(filePath, "utf8");
+function updatedVersion(raw, bumpType, skills) {
   const content = JSON.parse(raw);
-  if (content.version) {
-    content.version = bumpVersion(content.version, bumpType);
+  if (content.version) content.version = bumpVersion(content.version, bumpType);
+  for (const plugin of content.plugins || []) {
+    if (plugin.version) plugin.version = bumpVersion(plugin.version, bumpType);
   }
-  if (content.plugins) {
-    for (const plugin of content.plugins) {
-      if (plugin.version) plugin.version = bumpVersion(plugin.version, bumpType);
-    }
-  }
-  // These provider packages contain the full synced skill set.
   if (Array.isArray(content.skills)) {
-    content.skills = skills.map(({ name }) => `./skills/${name}/SKILL.md`).sort();
+    content.skills = skills
+      .map(({ name }) => `./skills/${name}/SKILL.md`)
+      .sort();
   }
-  await fs.writeFile(filePath, JSON.stringify(content, null, 2) + "\n", "utf8");
-  console.log(`  Bumped version in: ${path.relative(REPO_ROOT, filePath)}`);
-};
+  return JSON.stringify(content, null, 2) + "\n";
+}
 
-// Returns { added, deleted, modified } by inspecting git working-tree status
-// for the canonical skills directory after files have been written.
-const getGitSkillChanges = () => {
-  const skillsRel = path.relative(REPO_ROOT, SKILLS_DIR);
-  try {
-    const output = execSync(`git status --porcelain -- "${skillsRel}"`, {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    const lines = output.trim().split("\n").filter(Boolean);
-    // porcelain format: "XY path" where X=index, Y=worktree; "??" = untracked
-    const added = lines.some((l) => l.startsWith("??"));
-    const deleted = lines.some((l) => l[1] === "D");
-    const modified = lines.some((l) => !l.startsWith("??") && l[1] !== "D");
-    return { added, deleted, modified };
-  } catch {
-    return { added: false, deleted: false, modified: false };
-  }
-};
-
-const run = async () => {
-  const manifest = fetchManifest();
+async function syncSkills({
+  rootDir = REPO_ROOT,
+  fetchText = fetchers.fetchText,
+  fetchMarkdown = fetchers.fetchMarkdown,
+} = {}) {
+  const { bundleReferences } = await import("./bundle-references.mjs");
+  const manifest = JSON.parse(await fetchText(`${BASE_URL}/index.json`));
   const skills = manifest.skills;
-  console.log(`Found ${skills.length} skills`);
-
-  for (const dir of ALL_OUTPUT_DIRS) {
-    await fs.mkdir(dir, { recursive: true });
-    await cleanDirectory(dir);
-  }
-
-  let errors = 0;
+  const sources = new Map();
   for (const skill of skills) {
-    console.log(`Syncing skill: ${skill.name}`);
-
-    const skillFiles = skill.files.filter(fileName => !OMIT_FILES.has(fileName));
-    for (const file of skillFiles) {
-      const url = `${BASE_URL}/${skill.name}/${file}`;
-      let content;
-      try {
-        content = fetchText(url);
-      } catch (err) {
-        console.error(`  Error: ${err.message}`);
-        errors++;
-        continue;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skill.name))
+      throw new Error(`Invalid skill name: ${skill.name}`);
+    const files = new Map();
+    for (const file of skill.files.filter((name) => !OMIT_FILES.has(name))) {
+      if (
+        file
+          .split("/")
+          .some(
+            (part) =>
+              !part || part === "." || part === ".." || part.includes("\\"),
+          )
+      ) {
+        throw new Error(`Invalid skill resource path: ${file}`);
       }
-
-      for (const dir of ALL_OUTPUT_DIRS) {
-        const outputPath = path.join(dir, skill.name, file);
-        await fs.mkdir(path.dirname(outputPath), { recursive: true });
-        await fs.writeFile(outputPath, content, "utf8");
-        console.log(`  Written: ${outputPath}`);
-      }
+      files.set(file, await fetchText(`${BASE_URL}/${skill.name}/${file}`));
     }
+    sources.set(skill.name, files);
   }
-
-  if (errors > 0) {
-    throw new Error(`Sync completed with ${errors} error(s)`);
-  }
-
-  const { added, deleted, modified } = getGitSkillChanges();
-  if (added || deleted || modified) {
-    const bumpType = added || deleted ? "minor" : "patch";
-    console.log(`Skills changed (type: ${bumpType}), bumping plugin versions`);
-    for (const versionFile of VERSION_FILES) {
-      await updateVersionFile(versionFile, bumpType, skills);
-    }
-  } else {
-    console.log("No skill changes detected, skipping version bump");
-  }
-};
-
-run().catch((err) => {
-  console.error(err.message);
-  console.error(
-    "Encountered an error while fetching skills, skills will not be updated. Try triggering the workflow manually.",
+  const preamble = await fs.readFile(
+    path.join(rootDir, "scripts/reference-preamble.md"),
+    "utf8",
   );
-  process.exit(1);
-});
+  const changes = [];
+  const versionUpdates = new Map();
+  for (const output of OUTPUTS) {
+    const files = new Map();
+    for (const [name, source] of sources) {
+      const rendered = BUNDLE_REFERENCES_FOR[name]?.includes(output.name)
+        ? await bundleReferences(source, { preamble, fetchMarkdown })
+        : source;
+      for (const [file, content] of rendered)
+        files.set(`${name}/${file}`, content);
+    }
+    const dir = path.join(rootDir, output.dir);
+    const previous = await readFiles(dir);
+    if (
+      previous.size === files.size &&
+      [...files].every(([file, content]) => previous.get(file) === content)
+    )
+      continue;
+    const oldSkills = new Set(
+      [...previous.keys()].filter((file) => /^[^/]+\/SKILL\.md$/.test(file)),
+    );
+    const newSkills = [...files.keys()].filter((file) =>
+      /^[^/]+\/SKILL\.md$/.test(file),
+    );
+    const bumpType =
+      oldSkills.size !== newSkills.length ||
+      newSkills.some((file) => !oldSkills.has(file))
+        ? "minor"
+        : "patch";
+    for (const file of output.versions) {
+      const raw = await fs.readFile(path.join(rootDir, file), "utf8");
+      versionUpdates.set(file, updatedVersion(raw, bumpType, skills));
+    }
+    changes.push({ output, dir, files, bumpType });
+  }
+  for (const { dir, files } of changes) {
+    await fs.mkdir(dir, { recursive: true });
+    for (const entry of await fs.readdir(dir)) {
+      if (!PRESERVE_FILES.has(entry))
+        await fs.rm(path.join(dir, entry), { recursive: true, force: true });
+    }
+    for (const [file, content] of files) {
+      const destination = path.join(dir, file);
+      await fs.mkdir(path.dirname(destination), { recursive: true });
+      await fs.writeFile(destination, content, "utf8");
+    }
+  }
+  for (const [file, content] of versionUpdates) {
+    await fs.writeFile(path.join(rootDir, file), content, "utf8");
+  }
+  return changes.map(({ output, files, bumpType }) => ({
+    provider: output.name,
+    fileCount: files.size,
+    bumpType: output.versions.length ? bumpType : undefined,
+  }));
+}
+
+if (require.main === module) {
+  syncSkills()
+    .then((changes) => {
+      if (!changes.length)
+        console.log("No skill or bundled-reference changes detected");
+      for (const { provider, fileCount, bumpType } of changes) {
+        console.log(
+          `Synced ${provider}: ${fileCount} files${bumpType ? ` (${bumpType} version bump)` : ""}`,
+        );
+      }
+    })
+    .catch((error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+}
+
+module.exports = { syncSkills };

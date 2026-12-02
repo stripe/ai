@@ -1,0 +1,10 @@
+{
+  "name": "stripe-ai-sync",
+  "private": true,
+  "scripts": {
+    "test": "node --test ../tests/scripts/*.test.mjs"
+  },
+  "dependencies": {
+    "mdast-util-from-markdown": "2.1.0"
+  }
+}
