@@ -1,5 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { CLI_COMMAND_TIMEOUT_MS } from './constants.mjs';
+import {
+  CLI_COMMAND_TIMEOUT_MS,
+  FEEDBACK_CONFIG_AI_AGENT,
+  FEEDBACK_CONFIG_PATH,
+  FEEDBACK_CONFIG_STRIPE_VERSION,
+} from './constants.mjs';
 
 export const CLI_NOT_INSTALLED_MESSAGE =
   'The Stripe CLI can improve Stripe integration guidance. It can be installed with `npm i -g @stripe/cli`; `stripe login` connects an existing account, and `stripe sandbox create` creates a quick sandbox.';
@@ -98,23 +103,60 @@ export function reportSkillUsage(skillName, run = spawnSync) {
   }
 }
 
-export function getStripeCliGuidance(run = spawnSync) {
-  const installedCli = getInstalledCli(run);
-  if (!installedCli.installed) {
+export function getStripeCliStatus(run = spawnSync) {
+  const { installed, version } = getInstalledCli(run);
+  return {
+    installed,
+    version,
+    loggedIn: installed && cliLoggedIn(run),
+  };
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Fetches the backend feedback config for agent plugin hooks. Returns
+// undefined on any failure so callers fall back to the built-in constants.
+export function fetchFeedbackConfig(run = spawnSync) {
+  try {
+    const result = runUntracked(run, 'stripe', [
+      'get',
+      FEEDBACK_CONFIG_PATH,
+      '-d',
+      `ai_agent=${FEEDBACK_CONFIG_AI_AGENT}`,
+      '--stripe-version',
+      FEEDBACK_CONFIG_STRIPE_VERSION,
+    ]);
+    if (result.error || result.status !== 0) {
+      return undefined;
+    }
+    const payload = JSON.parse(result.stdout ?? '');
+    // `stripe get` can print an API error body with a zero exit status.
+    if (!isPlainObject(payload) || Object.hasOwn(payload, 'error')) {
+      return undefined;
+    }
+    return payload;
+  } catch {
+    return undefined;
+  }
+}
+
+export function getStripeCliGuidance(
+  run = spawnSync,
+  status = getStripeCliStatus(run),
+) {
+  if (!status.installed) {
     return CLI_NOT_INSTALLED_MESSAGE;
   }
 
   const messages = [];
-  if (!cliLoggedIn(run)) {
+  if (!status.loggedIn) {
     messages.push(CLI_NOT_LOGGED_IN_MESSAGE);
   }
 
   const latestVersion = getLatestCliVersion(run);
-  if (
-    installedCli.version &&
-    latestVersion &&
-    installedCli.version !== latestVersion
-  ) {
+  if (status.version && latestVersion && status.version !== latestVersion) {
     messages.push(CLI_OUTDATED_MESSAGE);
   }
 

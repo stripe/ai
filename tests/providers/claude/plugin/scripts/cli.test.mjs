@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   cliLoggedIn,
   getStripeCliGuidance,
+  getStripeCliStatus,
   reportSkillUsage,
 } from '../../../../../providers/claude/plugin/scripts/cli.mjs';
 
@@ -82,3 +83,19 @@ test('guidance CLI checks opt out of telemetry without affecting usage reporting
   }
   assert.equal(process.env.STRIPE_CLI_TELEMETRY_OPTOUT, undefined);
 });
+
+test('getStripeCliStatus skips whoami when the CLI is not installed', () => {
+  const calls = [];
+  const run = (command, args) => {
+    calls.push(args[0]);
+    return { status: null, stdout: '', error: Object.assign(new Error(), { code: 'ENOENT' }) };
+  };
+
+  assert.deepEqual(getStripeCliStatus(run), {
+    installed: false,
+    version: undefined,
+    loggedIn: false,
+  });
+  assert.deepEqual(calls, ['--version']);
+});
+
