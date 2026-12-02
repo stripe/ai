@@ -35,7 +35,7 @@ Run this command in your project:
 claude plugin install stripe@claude-plugins-official
 ```
 
-Want the latest skills before they clear marketplace review? See the [Stripe early access marketplace](/.claude-plugin/README.md), an opt-in marketplace for testers.
+You can also [install directly from this repository](/.claude-plugin/README.md) to get the latest version without waiting on marketplace review.
 
 ### Codex
 
@@ -44,6 +44,8 @@ Run this command in your project:
 ```bash
 codex plugin add stripe@openai-curated
 ```
+
+You can also [install directly from this repository](/.agents/plugins/README.md) to get the latest version without waiting on marketplace review.
 
 ### Cursor
 

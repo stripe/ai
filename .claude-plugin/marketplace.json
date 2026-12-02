@@ -1,6 +1,5 @@
 {
-  "name": "stripe-early-access",
-  "description": "Early access to the latest Stripe skills and MCP server, straight from stripe/ai. Unreviewed builds for people who want to test new things.",
+  "name": "stripe-direct",
   "owner": {
     "name": "Stripe",
     "email": "support@stripe.com"
@@ -8,16 +7,12 @@
   "plugins": [
     {
       "name": "stripe",
-      "displayName": "Stripe (Early Access)",
       "source": "./providers/claude/plugin/",
-      "description": "The latest Stripe skills and MCP server, ahead of marketplace review. For testing; may change or break.",
+      "description": "Stripe",
       "version": "0.15.5",
       "author": {
         "name": "Stripe"
-      },
-      "homepage": "https://github.com/stripe/ai/tree/main/.claude-plugin",
-      "category": "development",
-      "tags": ["stripe", "payments", "early-access"]
+      }
     }
   ]
 }
