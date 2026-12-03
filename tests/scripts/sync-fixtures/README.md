@@ -4,4 +4,4 @@
 - `catalog/` is the remote skills catalog and its source files, returned by the test's `fetchText` stub.
 - `documents/` contains remote documentation bodies, returned by the test's `fetchMarkdown` stub.
 
-Tests call the real `syncSkills` function with those two network functions replaced. Bundling, file comparison, filesystem writes, cleanup, and version updates run normally. Individual tests change the remote responses or preamble to simulate the next hourly refresh.
+Tests load the production sync entry point inside a copy of `repository/`, so its existing directory layout resolves to the fixture. They initialize a real Git repository and call `run` with the two network fetches replaced. Bundling, Git change detection, filesystem writes, cleanup, and version updates run normally. Tests commit generated output between refreshes to model the hourly workflow, then change remote responses or the preamble to simulate the next refresh.
