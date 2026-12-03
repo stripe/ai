@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bundleReferences } from "../../scripts/bundle-references.mjs";
 
-test("bundles prose, links, and existing references without fetching code or crawling downloaded pages", async () => {
+test("bundles authored documentation URLs, skips curl commands, and preserves downloaded bodies", async () => {
   const skill = `---
 name: stripe-projects
 description: https://docs.stripe.com/not-a-reference
@@ -10,12 +10,13 @@ description: https://docs.stripe.com/not-a-reference
 
 **https://docs.stripe.com/projects/mcp.md**
 
-Read [install](https://docs.stripe.com/cli/install#start "Install") and <https://docs.metronome.com/guides/start>.
+Read [install](https://docs.stripe.com/cli/install#start "Install") and [Metronome](https://docs.metronome.com/guides/start).
 See [refunds][support].
 
-[support]: <https://support.stripe.com/questions/refunds> "Support"
+[support]: https://support.stripe.com/questions/refunds "Support"
 
-Keep \`https://docs.stripe.com/code-only\` unchanged.
+Read \`https://docs.stripe.com/cli/install\`.
+Keep \`curl https://docs.stripe.com/inline-curl\` unchanged.
 
 \`\`\`sh
 curl https://docs.stripe.com/fenced-code
@@ -56,20 +57,19 @@ curl https://docs.stripe.com/fenced-code
       },
     },
   );
-  assert.equal(requested.length, 4);
+  assert.deepEqual(requested.sort(), [...documents.keys()].sort());
   const rewritten = bundled.get("SKILL.md");
   assert.ok(rewritten.startsWith(skill.slice(0, skill.indexOf("**"))));
   assert.ok(rewritten.includes("**references/projects/mcp.md**"));
   assert.ok(
     rewritten.includes('[install](references/cli/install.md#start "Install")'),
   );
-  assert.ok(rewritten.includes("references/guides/start.md"));
+  assert.ok(rewritten.includes("[Metronome](references/guides/start.md)"));
   assert.ok(
-    rewritten.includes(
-      '[support]: <references/questions/refunds.md> "Support"',
-    ),
+    rewritten.includes('[support]: references/questions/refunds.md "Support"'),
   );
-  assert.ok(rewritten.includes("`https://docs.stripe.com/code-only`"));
+  assert.ok(rewritten.includes("`references/cli/install.md`"));
+  assert.ok(rewritten.includes("`curl https://docs.stripe.com/inline-curl`"));
   assert.ok(rewritten.includes("curl https://docs.stripe.com/fenced-code"));
   assert.ok(rewritten.includes("https://docs.stripe.com/install.sh"));
   assert.ok(rewritten.includes("https://docs.stripe.com/image.png"));
@@ -92,7 +92,7 @@ curl https://docs.stripe.com/fenced-code
   );
 });
 
-test("preserves documentation query parameters when fetching and fragments in local links", async () => {
+test("keeps the plain filename for a lone query variant and preserves its fetch query and link fragment", async () => {
   const requested = [];
   const bundled = await bundleReferences(
     new Map([
@@ -116,12 +116,112 @@ test("preserves documentation query parameters when fetching and fragments in lo
     bundled.get("SKILL.md"),
     "See [versioned guidance](references/api.md#arguments).",
   );
+  assert.ok(bundled.has("references/api.md"));
 });
 
-test("rejects colliding document paths instead of overwriting authored or other-host references", async () => {
+test("names query variants after scanning the skill and all authored references", async () => {
+  const requested = [];
+  const bundled = await bundleReferences(
+    new Map([
+      [
+        "SKILL.md",
+        "[React](https://docs.stripe.com/guide?server=node&client=react#setup)",
+      ],
+      [
+        "references/setup.md",
+        "[Vue](https://docs.stripe.com/guide?client=vue&server=node) and [default](https://docs.stripe.com/guide).",
+      ],
+      [
+        "references/more.md",
+        "Read https://docs.stripe.com/guide.md?server=node&client=react#other.",
+      ],
+    ]),
+    {
+      preamble: "",
+      fetchMarkdown: async (url) => {
+        requested.push(url);
+        return { text: `# Guidance for ${url}\n`, url };
+      },
+    },
+  );
+  assert.deepEqual(
+    requested.sort(),
+    [
+      "https://docs.stripe.com/guide.md?server=node&client=react",
+      "https://docs.stripe.com/guide.md?client=vue&server=node",
+      "https://docs.stripe.com/guide.md",
+    ].sort(),
+  );
+  assert.equal(
+    bundled.get("SKILL.md"),
+    "[React](references/guide-with-client-react-server-node.md#setup)",
+  );
+  assert.equal(
+    bundled.get("references/setup.md"),
+    "[Vue](guide-with-client-vue-server-node.md) and [default](guide.md).",
+  );
+  assert.equal(
+    bundled.get("references/more.md"),
+    "Read guide-with-client-react-server-node.md#other.",
+  );
+  assert.ok(
+    bundled
+      .get("references/guide-with-client-react-server-node.md")
+      .endsWith(
+        "# Guidance for https://docs.stripe.com/guide.md?server=node&client=react\n",
+      ),
+  );
+  assert.ok(
+    bundled
+      .get("references/guide-with-client-vue-server-node.md")
+      .endsWith(
+        "# Guidance for https://docs.stripe.com/guide.md?client=vue&server=node\n",
+      ),
+  );
+  assert.ok(bundled.has("references/guide.md"));
+});
+
+test("accepts percent-encoded parentheses and rejects literal parentheses in documentation URLs", async () => {
   const options = {
     preamble: "",
-    fetchMarkdown: async (url) => ({ text: "# Reference", url }),
+    fetchMarkdown: async (url) => ({ text: "# APAC\n", url }),
+  };
+  const bundled = await bundleReferences(
+    new Map([
+      [
+        "SKILL.md",
+        "[APAC](https://support.stripe.com/questions/%28apac%29-payouts)",
+      ],
+    ]),
+    options,
+  );
+  assert.equal(
+    bundled.get("SKILL.md"),
+    "[APAC](references/questions/%28apac%29-payouts.md)",
+  );
+  assert.ok(bundled.has("references/questions/(apac)-payouts.md"));
+  await assert.rejects(
+    bundleReferences(
+      new Map([
+        [
+          "SKILL.md",
+          "[APAC](https://support.stripe.com/questions/(apac)-payouts)",
+        ],
+      ]),
+      options,
+    ),
+    /must percent-encode parentheses/,
+  );
+});
+
+test("rejects remaining collisions with other hosts, authored files, or suffixed filenames before fetching", async () => {
+  const requested = [];
+  const options = {
+    preamble: "",
+    fetchMarkdown: async (url) => {
+      requested.push(url);
+      return { text: "# Reference", url };
+    },
   };
   await assert.rejects(
     bundleReferences(
@@ -145,4 +245,17 @@ test("rejects colliding document paths instead of overwriting authored or other-
     ),
     /authored skill file/,
   );
+  await assert.rejects(
+    bundleReferences(
+      new Map([
+        [
+          "SKILL.md",
+          "Read https://docs.stripe.com/guide?client=react and https://docs.stripe.com/guide?client=vue and https://docs.stripe.com/guide-with-client-react.",
+        ],
+      ]),
+      options,
+    ),
+    /Reference path collision at references\/guide-with-client-react.md/,
+  );
+  assert.deepEqual(requested, []);
 });

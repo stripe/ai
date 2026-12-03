@@ -1,0 +1,16 @@
+{
+  "skills": [
+    {
+      "name": "stripe-projects",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "other-skill",
+      "files": [
+        "SKILL.md"
+      ]
+    }
+  ]
+}

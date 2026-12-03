@@ -36,11 +36,8 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install sync dependencies
-        run: npm ci --prefix scripts --ignore-scripts
-
       - name: Test skill sync
-        run: npm test --prefix scripts
+        run: node --test tests/scripts/*.test.mjs
 
       - name: Run sync script
         run: node scripts/sync.js
