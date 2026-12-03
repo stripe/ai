@@ -1,13 +1,13 @@
 import path from "node:path";
 import fetchers from "./fetch.js";
 
-const URL_PATTERN = /https:\/\/[^\s<>"'`)*]+/g;
+const URL_PATTERN = /https:\/\/[^\s<>"'`*]+/g;
 
 function documentTarget(value) {
   if (!URL.canParse(value)) return;
   const url = new URL(value);
   if (!fetchers.DOCUMENT_HOSTS.has(url.host)) return;
-  if (value.includes("("))
+  if (/[()]/.test(value))
     throw new Error(
       `Documentation URLs must percent-encode parentheses: ${value}`,
     );
@@ -31,7 +31,7 @@ function replaceReferences(markdown, rewrite) {
     frontmatter +
     body.replace(URL_PATTERN, (match, offset) => {
       if (body.slice(offset - 5, offset) === "curl ") return match;
-      const value = match.replace(/[.,;:!?]+$/, "");
+      const value = match.replace(/[.,;:!?)]+$/, "");
       const target = documentTarget(value);
       const replacement = target && rewrite(target);
       return replacement === undefined

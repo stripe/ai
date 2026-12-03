@@ -205,6 +205,18 @@ test("accepts percent-encoded parentheses and rejects literal parentheses in doc
       new Map([
         [
           "SKILL.md",
+          "[APAC](https://support.stripe.com/questions/apac)payouts)",
+        ],
+      ]),
+      options,
+    ),
+    /must percent-encode parentheses/,
+  );
+  await assert.rejects(
+    bundleReferences(
+      new Map([
+        [
+          "SKILL.md",
           "[APAC](https://support.stripe.com/questions/(apac)-payouts)",
         ],
       ]),
