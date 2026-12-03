@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { PER_TURN_FEEDBACK_MESSAGE } from '../feedback.mjs';
+import { loadFeedbackConfig } from '../feedbackConfig.mjs';
 import { shouldSampleFeedback } from '../feedbackSampling.mjs';
 import {
   emitSoftContext,
@@ -15,7 +16,11 @@ await runHook(async () => {
   }
 
   const event = await readHookEvent();
-  if (shouldSampleFeedback('UserPromptSubmit', event)) {
-    emitSoftContext('UserPromptSubmit', PER_TURN_FEEDBACK_MESSAGE);
+  const config = loadFeedbackConfig(event.session_id);
+  if (shouldSampleFeedback('UserPromptSubmit', event, Math.random, config)) {
+    emitSoftContext(
+      'UserPromptSubmit',
+      config?.feedback_messages?.per_turn ?? PER_TURN_FEEDBACK_MESSAGE,
+    );
   }
 });
