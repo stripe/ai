@@ -17,9 +17,9 @@ import {
   runHook,
 } from '../hookHelpers.mjs';
 
-// Fetch once per session id. Startup, /clear, and forks get a new id; a
-// resumed session's file was deleted by SessionEnd. An existing file means the
-// config was already fetched, e.g. when the same session is resumed in parallel.
+// Fetch once per session id. Startup, /clear, and forks get a new id. A resumed
+// session keeps its id, so it reuses the config saved when it started, as does
+// the same session resumed in parallel.
 function needsFeedbackConfig(sessionId) {
   return (
     !isTelemetryDisabled() &&

@@ -1008,25 +1008,6 @@ test('SessionStart skips the config fetch when it cannot be used', (t) => {
   }
 });
 
-test('SessionEnd deletes only the ending session config', (t) => {
-  const { env, savedConfig } = createFeedbackConfigCli(t);
-  saveFeedbackConfig('ending', REMOTE_FEEDBACK_CONFIG, { env });
-  saveFeedbackConfig('other', REMOTE_FEEDBACK_CONFIG, { env });
-
-  for (const sessionId of ['ending', 'ending', undefined]) {
-    assertSilentHook(
-      runLifecycle(
-        'lifecycle/sessionEnd.mjs',
-        { hook_event_name: 'SessionEnd', session_id: sessionId, reason: 'other' },
-        env,
-      ),
-    );
-  }
-
-  assert.equal(savedConfig('ending'), undefined);
-  assert.deepEqual(savedConfig('other'), REMOTE_FEEDBACK_CONFIG);
-});
-
 const sampledPromptEnv = {
   NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(
     'Math.random = () => 0',

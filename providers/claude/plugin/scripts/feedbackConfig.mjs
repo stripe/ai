@@ -6,6 +6,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -15,8 +16,7 @@ import { join } from 'node:path';
 // without calling the API again.
 export const FEEDBACK_CONFIG_DIR_NAME = 'feedback-config';
 
-// Files outlive their session when it ends without a SessionEnd hook (e.g. a
-// crash), so saves also remove files older than 7 days.
+// Remove files that have not been saved or loaded for 7 days.
 export const FEEDBACK_CONFIG_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 function isPlainObject(value) {
@@ -101,22 +101,21 @@ export function loadFeedbackConfig(sessionId, env = process.env) {
   if (!file) {
     return undefined;
   }
+  let config;
   try {
-    const config = JSON.parse(readFileSync(file, 'utf8'));
-    return isPlainObject(config) ? config : undefined;
+    config = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     return undefined;
   }
-}
-
-export function deleteFeedbackConfig(sessionId, env = process.env) {
-  const file = feedbackConfigPath(sessionId, env);
-  if (!file) {
-    return;
+  if (!isPlainObject(config)) {
+    return undefined;
   }
+  // Mark the file as in use, so stale cleanup only removes configs that no
+  // hook has read for FEEDBACK_CONFIG_MAX_AGE_MS.
   try {
-    rmSync(file, { force: true });
+    const now = new Date();
+    utimesSync(file, now, now);
   } catch {
-    
   }
+  return config;
 }

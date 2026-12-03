@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -13,7 +14,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   FEEDBACK_CONFIG_MAX_AGE_MS,
-  deleteFeedbackConfig,
   feedbackConfigPath,
   loadFeedbackConfig,
   saveFeedbackConfig,
@@ -57,7 +57,6 @@ test('does nothing without CLAUDE_PLUGIN_DATA', () => {
   assert.equal(feedbackConfigPath('session-1', {}), undefined);
   assert.equal(saveFeedbackConfig('session-1', CONFIG, { env: {} }), false);
   assert.equal(loadFeedbackConfig('session-1', {}), undefined);
-  deleteFeedbackConfig('session-1', {});
 });
 
 test('keeps sanitized session ids inside the config directory', (t) => {
@@ -110,18 +109,6 @@ test('returns false when the data directory cannot be written', (t) => {
   );
 });
 
-test('deletes the config for a session', (t) => {
-  const { env } = withDataDir(t);
-  saveFeedbackConfig('session-1', CONFIG, { env });
-  saveFeedbackConfig('session-2', CONFIG, { env });
-
-  deleteFeedbackConfig('session-1', env);
-  deleteFeedbackConfig('session-1', env);
-
-  assert.equal(loadFeedbackConfig('session-1', env), undefined);
-  assert.deepEqual(loadFeedbackConfig('session-2', env), CONFIG);
-});
-
 test('saving removes configs older than the max age', (t) => {
   const { env } = withDataDir(t);
   saveFeedbackConfig('old', CONFIG, { env });
@@ -135,4 +122,32 @@ test('saving removes configs older than the max age', (t) => {
   assert.equal(existsSync(feedbackConfigPath('old', env)), false);
   assert.deepEqual(loadFeedbackConfig('recent', env), CONFIG);
   assert.deepEqual(loadFeedbackConfig('new', env), CONFIG);
+});
+
+test('loading marks a config as in use so cleanup keeps it', (t) => {
+  const { env } = withDataDir(t);
+  saveFeedbackConfig('long-running', CONFIG, { env });
+  const file = feedbackConfigPath('long-running', env);
+  const now = Date.now();
+  const oldSeconds = (now - FEEDBACK_CONFIG_MAX_AGE_MS - 1000) / 1000;
+  utimesSync(file, oldSeconds, oldSeconds);
+
+  assert.deepEqual(loadFeedbackConfig('long-running', env), CONFIG);
+  assert.ok(now - statSync(file).mtimeMs < FEEDBACK_CONFIG_MAX_AGE_MS);
+
+  saveFeedbackConfig('other', CONFIG, { env, now });
+  assert.deepEqual(loadFeedbackConfig('long-running', env), CONFIG);
+});
+
+test('loading does not refresh corrupt configs', (t) => {
+  const { env } = withDataDir(t);
+  const file = feedbackConfigPath('corrupt', env);
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, 'not json');
+  const oldSeconds = (Date.now() - FEEDBACK_CONFIG_MAX_AGE_MS - 1000) / 1000;
+  utimesSync(file, oldSeconds, oldSeconds);
+
+  assert.equal(loadFeedbackConfig('corrupt', env), undefined);
+  saveFeedbackConfig('other', CONFIG, { env });
+  assert.equal(existsSync(file), false);
 });
