@@ -59,6 +59,8 @@ Check if the Stripe CLI is available:
 which stripe && stripe --version
 ```
 
+Before installing or upgrading the Stripe CLI or installing the Projects plugin, show the user the command and wait for their explicit approval for that action.
+
 If the CLI is missing or its output says a newer version is required, install or upgrade to the current release on macOS or Linux with the install script:
 
 ```bash
@@ -96,6 +98,8 @@ Check if a project is already initialized:
 ```bash
 stripe projects status --json
 ```
+
+Before running any `stripe projects init --accept-tos` command below, including the one-time repair, show the applicable terms and get the user’s explicit approval for the action and acceptance of those terms. The browser handoff doesn’t replace this approval. For a browser handoff retry, the original approval still applies if it covers the same action, account, and terms.
 
 If status reports that this workspace has no initialized project, run:
 
