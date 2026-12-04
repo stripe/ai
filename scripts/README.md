@@ -1,6 +1,8 @@
 # Skill sync and reference bundling
 
-Run `node scripts/sync.js` from the repository root. The hourly workflow runs the same sync. Run its focused tests with `node --test tests/scripts/*.test.mjs`. The scripts use only Node.js built-ins, Git, and `curl`; no npm installation is needed. The sync tests copy their starting repositories from `tests/scripts/sync-fixtures`, use real Git change detection, and replace only network fetches.
+Run `node scripts/sync.js` from the repository root. The hourly workflow runs the same sync. Run its focused tests with `node --test tests/scripts/*.test.mjs`. The scripts use only Node.js built-ins, Git, and `curl`; no npm installation is needed. The sync tests create fresh local clones of this repository, use its actual provider manifests and Git change detection, and serve only the small sample catalog from `tests/scripts/sync-fixtures`. Reference fetches use live Stripe, Metronome, and Stripe Support documentation; network access is required.
+
+Source files and bundled references share one fetcher in `scripts/fetch.js`, returning the response text, resolved URL, and content type. Requests for `.md` paths also validate that the response is Markdown; the catalog manifest is parsed as JSON by the sync script.
 
 ## Customize the bundled preamble
 

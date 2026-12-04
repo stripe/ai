@@ -1,2 +1,0 @@
-# MCP
-Original guidance.

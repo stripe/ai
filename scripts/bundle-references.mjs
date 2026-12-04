@@ -1,12 +1,12 @@
 import path from "node:path";
-import fetchers from "./fetch.js";
+import { DOCUMENT_HOSTS, fetchResource } from "./fetch.js";
 
 const URL_PATTERN = /https:\/\/[^\s<>"'`*]+/g;
 
 function documentTarget(value) {
   if (!URL.canParse(value)) return;
   const url = new URL(value);
-  if (!fetchers.DOCUMENT_HOSTS.has(url.host)) return;
+  if (!DOCUMENT_HOSTS.has(url.host)) return;
   if (/[()]/.test(value))
     throw new Error(
       `Documentation URLs must percent-encode parentheses: ${value}`,
@@ -43,7 +43,7 @@ function replaceReferences(markdown, rewrite) {
 
 export async function bundleReferences(
   files,
-  { preamble, fetchMarkdown = fetchers.fetchMarkdown },
+  { preamble, fetch = fetchResource },
 ) {
   const authored = [...files].filter(
     ([file]) =>
@@ -94,7 +94,7 @@ export async function bundleReferences(
 
   const documents = [];
   for (const target of targets.values()) {
-    const response = await fetchMarkdown(target.url);
+    const response = await fetch(target.url);
     documents.push({
       ...target,
       text: response.text,

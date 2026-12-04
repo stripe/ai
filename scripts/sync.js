@@ -1,22 +1,12 @@
 const fs = require("fs").promises;
 const path = require("path");
-const { execSync, execFileSync } = require("child_process");
+const { execSync } = require("child_process");
+const { fetchResource } = require("./fetch.js");
 
 const BASE_URL = "https://docs.stripe.com/.well-known/skills";
 
-const fetchText = (url) => {
-  try {
-    return execFileSync(
-      "curl", ["-sf", "--user-agent", "github.com/stripe/ai/skills", url],
-      { encoding: "utf8" },
-    );
-  } catch (err) {
-    throw new Error(`Failed to fetch ${url}: ${err.message}`);
-  }
-};
-
-const fetchManifest = (fetchSource = fetchText) => {
-  const text = fetchSource(`${BASE_URL}/index.json`);
+const fetchManifest = (fetch) => {
+  const { text } = fetch(`${BASE_URL}/index.json`);
   try {
     return JSON.parse(text);
   } catch (err) {
@@ -109,8 +99,8 @@ const getGitSkillChanges = (dir = SKILLS_DIR) => {
   }
 };
 
-const run = async ({ fetchSource = fetchText, fetchMarkdown } = {}) => {
-  const manifest = fetchManifest(fetchSource);
+const run = async ({ fetch = fetchResource } = {}) => {
+  const manifest = fetchManifest(fetch);
   const skills = manifest.skills;
   console.log(`Found ${skills.length} skills`);
 
@@ -128,7 +118,7 @@ const run = async ({ fetchSource = fetchText, fetchMarkdown } = {}) => {
       const url = `${BASE_URL}/${skill.name}/${file}`;
       let content;
       try {
-        content = fetchSource(url);
+        content = fetch(url).text;
       } catch (err) {
         console.error(`  Error: ${err.message}`);
         errors++;
@@ -152,7 +142,7 @@ const run = async ({ fetchSource = fetchText, fetchMarkdown } = {}) => {
   await syncBundledReferences({
     skillsDir: SKILLS_DIR,
     pluginSkillsDir: CLAUDE_SKILLS_DIR,
-    fetchMarkdown,
+    fetch,
   });
 
   const { added, deleted, modified } = getGitSkillChanges();

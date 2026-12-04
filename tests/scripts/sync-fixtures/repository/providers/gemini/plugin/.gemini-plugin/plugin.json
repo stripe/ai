@@ -1,8 +1,0 @@
-{
-  "name": "stripe",
-  "version": "0.15.7",
-  "skills": [
-    "./skills/stripe-projects/SKILL.md",
-    "./skills/other-skill/SKILL.md"
-  ]
-}

@@ -29,7 +29,7 @@ async function readFiles(dir, prefix = "") {
 export async function syncBundledReferences({
   skillsDir,
   pluginSkillsDir,
-  fetchMarkdown,
+  fetch,
 }) {
   const preamble = await fs.readFile(
     new URL("./reference-preamble.md", import.meta.url),
@@ -39,7 +39,7 @@ export async function syncBundledReferences({
     if (!providers.includes("claude")) continue;
     const source = await readFiles(path.join(skillsDir, skill));
     if (!source.size) continue;
-    const bundled = await bundleReferences(source, { preamble, fetchMarkdown });
+    const bundled = await bundleReferences(source, { preamble, fetch });
     for (const [file, content] of bundled) {
       const destination = path.join(pluginSkillsDir, skill, file);
       await fs.mkdir(path.dirname(destination), { recursive: true });

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bundleReferences } from "../../scripts/bundle-references.mjs";
+import { fetchResource } from "../../scripts/fetch.js";
 
-test("bundles authored documentation URLs, skips curl commands, and preserves downloaded bodies", async () => {
+test("bundles live documentation URLs, skips curl commands, and preserves downloaded bodies", async () => {
   const skill = `---
 name: stripe-projects
 description: https://docs.stripe.com/not-a-reference
@@ -10,10 +11,10 @@ description: https://docs.stripe.com/not-a-reference
 
 **https://docs.stripe.com/projects/mcp.md**
 
-Read [install](https://docs.stripe.com/cli/install#start "Install") and [Metronome](https://docs.metronome.com/guides/start).
-See [refunds][support].
+Read [install](https://docs.stripe.com/cli/install#start "Install") and [Metronome](https://docs.metronome.com/guides/get-started/api-quickstart).
+See [API keys][support].
 
-[support]: https://support.stripe.com/questions/refunds "Support"
+[support]: https://support.stripe.com/questions/protecting-against-compromised-api-keys "Support"
 
 Read \`https://docs.stripe.com/cli/install\`.
 Keep \`curl https://docs.stripe.com/inline-curl\` unchanged.
@@ -25,19 +26,7 @@ curl https://docs.stripe.com/fenced-code
 [Script](https://docs.stripe.com/install.sh)
 ![Image](https://docs.stripe.com/image.png)
 `;
-  const requested = [];
-  const documents = new Map([
-    [
-      "https://docs.stripe.com/projects/mcp.md",
-      "# MCP\nSend users to https://docs.stripe.com/projects/mcp (without .md).\nSee [self](https://docs.stripe.com/projects/mcp.md#setup), [install](../cli/install.md), and [more](/uncaptured.md).\n",
-    ],
-    [
-      "https://docs.stripe.com/cli/install.md",
-      "# Install\nInstall instructions.\n",
-    ],
-    ["https://docs.metronome.com/guides/start.md", "# Metronome\n"],
-    ["https://support.stripe.com/questions/refunds.md", "# Refunds\n"],
-  ]);
+  const documents = new Map();
   const bundled = await bundleReferences(
     new Map([
       ["SKILL.md", skill],
@@ -50,23 +39,38 @@ curl https://docs.stripe.com/fenced-code
     {
       preamble:
         "> Human reference. Ask permission before setup.\n> Source: {{source_url}}",
-      fetchMarkdown: async (url) => {
-        requested.push(url);
-        assert.ok(documents.has(url), `Unexpected download: ${url}`);
-        return { text: documents.get(url), url };
+      fetch: (url) => {
+        assert.ok(!documents.has(url), `Duplicate download: ${url}`);
+        const response = fetchResource(url);
+        documents.set(url, response.text);
+        return response;
       },
     },
   );
-  assert.deepEqual(requested.sort(), [...documents.keys()].sort());
+  assert.deepEqual(
+    [...documents.keys()].sort(),
+    [
+      "https://docs.stripe.com/projects/mcp.md",
+      "https://docs.stripe.com/cli/install.md",
+      "https://docs.metronome.com/guides/get-started/api-quickstart.md",
+      "https://support.stripe.com/questions/protecting-against-compromised-api-keys.md",
+    ].sort(),
+  );
   const rewritten = bundled.get("SKILL.md");
   assert.ok(rewritten.startsWith(skill.slice(0, skill.indexOf("**"))));
   assert.ok(rewritten.includes("**references/projects/mcp.md**"));
   assert.ok(
     rewritten.includes('[install](references/cli/install.md#start "Install")'),
   );
-  assert.ok(rewritten.includes("[Metronome](references/guides/start.md)"));
   assert.ok(
-    rewritten.includes('[support]: references/questions/refunds.md "Support"'),
+    rewritten.includes(
+      "[Metronome](references/guides/get-started/api-quickstart.md)",
+    ),
+  );
+  assert.ok(
+    rewritten.includes(
+      '[support]: references/questions/protecting-against-compromised-api-keys.md "Support"',
+    ),
   );
   assert.ok(rewritten.includes("`references/cli/install.md`"));
   assert.ok(rewritten.includes("`curl https://docs.stripe.com/inline-curl`"));
@@ -84,12 +88,16 @@ curl https://docs.stripe.com/fenced-code
   const mcp = bundled.get("references/projects/mcp.md");
   assert.ok(
     mcp.startsWith(
-      "> Human reference. Ask permission before setup.\n> Source: https://docs.stripe.com/projects/mcp.md\n\n# MCP",
+      "> Human reference. Ask permission before setup.\n> Source: https://docs.stripe.com/projects/mcp.md\n\n# ",
     ),
   );
-  assert.ok(
-    mcp.endsWith(documents.get("https://docs.stripe.com/projects/mcp.md")),
-  );
+  // The live body, including its own links, is copied without further crawling
+  // or rewriting. The same holds for each supported documentation host.
+  for (const [url, text] of documents) {
+    const file = `references${new URL(url).pathname}`;
+    assert.match(text, /^#+ .+/m);
+    assert.ok(bundled.get(file).endsWith(text.trimEnd() + "\n"));
+  }
 });
 
 test("keeps the plain filename for a lone query variant and preserves its fetch query and link fragment", async () => {
@@ -98,108 +106,119 @@ test("keeps the plain filename for a lone query variant and preserves its fetch 
     new Map([
       [
         "SKILL.md",
-        "See [versioned guidance](https://docs.stripe.com/api?api-version=2026-11-18.endive#arguments).",
+        "See [React guidance](https://docs.stripe.com/checkout/quickstart?server=node&client=react#setup).",
       ],
     ]),
     {
       preamble: "",
-      fetchMarkdown: async (url) => {
+      fetch: (url) => {
         requested.push(url);
-        return { text: "# API", url };
+        return fetchResource(url);
       },
     },
   );
   assert.deepEqual(requested, [
-    "https://docs.stripe.com/api.md?api-version=2026-11-18.endive",
+    "https://docs.stripe.com/checkout/quickstart.md?server=node&client=react",
   ]);
   assert.equal(
     bundled.get("SKILL.md"),
-    "See [versioned guidance](references/api.md#arguments).",
+    "See [React guidance](references/checkout/quickstart.md#setup).",
   );
-  assert.ok(bundled.has("references/api.md"));
+  assert.ok(bundled.has("references/checkout/quickstart.md"));
 });
 
 test("names query variants after scanning the skill and all authored references", async () => {
-  const requested = [];
+  const documents = new Map();
   const bundled = await bundleReferences(
     new Map([
       [
         "SKILL.md",
-        "[React](https://docs.stripe.com/guide?server=node&client=react#setup)",
+        "[React](https://docs.stripe.com/checkout/quickstart?server=node&client=react#setup)",
       ],
       [
         "references/setup.md",
-        "[Vue](https://docs.stripe.com/guide?client=vue&server=node) and [default](https://docs.stripe.com/guide).",
+        "[HTML](https://docs.stripe.com/checkout/quickstart?client=html&server=ruby) and [default](https://docs.stripe.com/checkout/quickstart).",
       ],
       [
         "references/more.md",
-        "Read https://docs.stripe.com/guide.md?server=node&client=react#other.",
+        "Read https://docs.stripe.com/checkout/quickstart.md?server=node&client=react#other.",
       ],
     ]),
     {
       preamble: "",
-      fetchMarkdown: async (url) => {
-        requested.push(url);
-        return { text: `# Guidance for ${url}\n`, url };
+      fetch: (url) => {
+        assert.ok(!documents.has(url), `Duplicate download: ${url}`);
+        const response = fetchResource(url);
+        documents.set(url, response.text);
+        return response;
       },
     },
   );
   assert.deepEqual(
-    requested.sort(),
+    [...documents.keys()].sort(),
     [
-      "https://docs.stripe.com/guide.md?server=node&client=react",
-      "https://docs.stripe.com/guide.md?client=vue&server=node",
-      "https://docs.stripe.com/guide.md",
+      "https://docs.stripe.com/checkout/quickstart.md?server=node&client=react",
+      "https://docs.stripe.com/checkout/quickstart.md?client=html&server=ruby",
+      "https://docs.stripe.com/checkout/quickstart.md",
     ].sort(),
   );
   assert.equal(
     bundled.get("SKILL.md"),
-    "[React](references/guide-with-client-react-server-node.md#setup)",
+    "[React](references/checkout/quickstart-with-client-react-server-node.md#setup)",
   );
   assert.equal(
     bundled.get("references/setup.md"),
-    "[Vue](guide-with-client-vue-server-node.md) and [default](guide.md).",
+    "[HTML](checkout/quickstart-with-client-html-server-ruby.md) and [default](checkout/quickstart.md).",
   );
   assert.equal(
     bundled.get("references/more.md"),
-    "Read guide-with-client-react-server-node.md#other.",
+    "Read checkout/quickstart-with-client-react-server-node.md#other.",
   );
   assert.ok(
     bundled
-      .get("references/guide-with-client-react-server-node.md")
+      .get("references/checkout/quickstart-with-client-react-server-node.md")
       .endsWith(
-        "# Guidance for https://docs.stripe.com/guide.md?server=node&client=react\n",
+        documents
+          .get(
+            "https://docs.stripe.com/checkout/quickstart.md?server=node&client=react",
+          )
+          .trimEnd() + "\n",
       ),
   );
   assert.ok(
     bundled
-      .get("references/guide-with-client-vue-server-node.md")
+      .get("references/checkout/quickstart-with-client-html-server-ruby.md")
       .endsWith(
-        "# Guidance for https://docs.stripe.com/guide.md?client=vue&server=node\n",
+        documents
+          .get(
+            "https://docs.stripe.com/checkout/quickstart.md?client=html&server=ruby",
+          )
+          .trimEnd() + "\n",
       ),
   );
-  assert.ok(bundled.has("references/guide.md"));
+  assert.ok(bundled.has("references/checkout/quickstart.md"));
 });
 
 test("accepts percent-encoded parentheses and rejects literal parentheses in documentation URLs", async () => {
-  const options = {
-    preamble: "",
-    fetchMarkdown: async (url) => ({ text: "# APAC\n", url }),
-  };
+  const options = { preamble: "" };
   const bundled = await bundleReferences(
     new Map([
       [
         "SKILL.md",
-        "[APAC](https://support.stripe.com/questions/%28apac%29-payouts)",
+        "[APAC](https://support.stripe.com/questions/default-start-of-day-for-asia-pacific-%28apac%29-payouts)",
       ],
     ]),
     options,
   );
   assert.equal(
     bundled.get("SKILL.md"),
-    "[APAC](references/questions/%28apac%29-payouts.md)",
+    "[APAC](references/questions/default-start-of-day-for-asia-pacific-%28apac%29-payouts.md)",
   );
-  assert.ok(bundled.has("references/questions/(apac)-payouts.md"));
+  assert.ok(
+    bundled.has(
+      "references/questions/default-start-of-day-for-asia-pacific-(apac)-payouts.md",
+    ),
+  );
   await assert.rejects(
     bundleReferences(
       new Map([
@@ -227,13 +246,9 @@ test("accepts percent-encoded parentheses and rejects literal parentheses in doc
 });
 
 test("rejects remaining collisions with other hosts, authored files, or suffixed filenames before fetching", async () => {
-  const requested = [];
   const options = {
     preamble: "",
-    fetchMarkdown: async (url) => {
-      requested.push(url);
-      return { text: "# Reference", url };
-    },
+    fetch: () => assert.fail("Collisions must fail before fetching"),
   };
   await assert.rejects(
     bundleReferences(
@@ -269,5 +284,4 @@ test("rejects remaining collisions with other hosts, authored files, or suffixed
     ),
     /Reference path collision at references\/guide-with-client-react.md/,
   );
-  assert.deepEqual(requested, []);
 });

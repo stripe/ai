@@ -6,7 +6,8 @@ const DOCUMENT_HOSTS = new Set([
   "support.stripe.com",
 ]);
 
-const fetchResource = (url, { markdownOnly = false } = {}) => {
+const fetchResource = (url) => {
+  const markdown = new URL(url).pathname.endsWith(".md");
   let current = url;
   for (let redirects = 0; redirects <= 5; redirects++) {
     const target = new URL(current);
@@ -18,7 +19,7 @@ const fetchResource = (url, { markdownOnly = false } = {}) => {
     ) {
       throw new Error(`Unsupported documentation URL: ${current}`);
     }
-    if (markdownOnly && !target.pathname.endsWith(".md")) {
+    if (markdown && !target.pathname.endsWith(".md")) {
       throw new Error(`Expected a Markdown documentation path: ${current}`);
     }
     const output = execFileSync(
@@ -51,30 +52,25 @@ const fetchResource = (url, { markdownOnly = false } = {}) => {
     if (metadata.http_code !== 200) {
       throw new Error(`Failed to fetch ${current}: HTTP ${metadata.http_code}`);
     }
-    return {
+    const result = {
       text: output.slice(0, metadataStart),
       url: current,
       contentType: metadata.content_type?.split(";")[0],
     };
+    if (
+      markdown &&
+      (!["text/markdown", "text/x-markdown", "text/plain"].includes(
+        result.contentType,
+      ) ||
+        /^\s*(?:<!doctype html|<html)/i.test(result.text))
+    ) {
+      throw new Error(
+        `Expected Markdown from ${url}, received ${result.contentType}`,
+      );
+    }
+    return result;
   }
   throw new Error(`Too many documentation redirects: ${url}`);
 };
 
-const fetchText = (url) => fetchResource(url).text;
-
-const fetchMarkdown = (url) => {
-  const result = fetchResource(url, { markdownOnly: true });
-  if (
-    !["text/markdown", "text/x-markdown", "text/plain"].includes(
-      result.contentType,
-    ) ||
-    /^\s*(?:<!doctype html|<html)/i.test(result.text)
-  ) {
-    throw new Error(
-      `Expected Markdown from ${url}, received ${result.contentType}`,
-    );
-  }
-  return result;
-};
-
-module.exports = { DOCUMENT_HOSTS, fetchText, fetchMarkdown };
+module.exports = { DOCUMENT_HOSTS, fetchResource };
