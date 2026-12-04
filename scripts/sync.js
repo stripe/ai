@@ -99,7 +99,7 @@ const getGitSkillChanges = (dir = SKILLS_DIR) => {
   }
 };
 
-const run = async ({ fetch = fetchResource } = {}) => {
+const run = async ({ fetch = fetchResource, bundleReferencesFor } = {}) => {
   const manifest = fetchManifest(fetch);
   const skills = manifest.skills;
   console.log(`Found ${skills.length} skills`);
@@ -143,6 +143,7 @@ const run = async ({ fetch = fetchResource } = {}) => {
     skillsDir: SKILLS_DIR,
     pluginSkillsDir: CLAUDE_SKILLS_DIR,
     fetch,
+    bundleReferencesFor,
   });
 
   const { added, deleted, modified } = getGitSkillChanges();

@@ -30,12 +30,13 @@ export async function syncBundledReferences({
   skillsDir,
   pluginSkillsDir,
   fetch,
+  bundleReferencesFor = BUNDLE_REFERENCES_FOR,
 }) {
   const preamble = await fs.readFile(
     new URL("./reference-preamble.md", import.meta.url),
-    "utf8",
+    "utf8"
   );
-  for (const [skill, providers] of Object.entries(BUNDLE_REFERENCES_FOR)) {
+  for (const [skill, providers] of Object.entries(bundleReferencesFor)) {
     if (!providers.includes("claude")) continue;
     const source = await readFiles(path.join(skillsDir, skill));
     if (!source.size) continue;
