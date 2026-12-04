@@ -3,6 +3,10 @@ import { DOCUMENT_HOSTS, fetchResource } from "./fetch.js";
 
 const URL_PATTERN = /https:\/\/[^\s<>"'`*]+/g;
 
+export const isAuthoredMarkdown = (file) =>
+  file === "SKILL.md" ||
+  (file.startsWith("references/") && file.endsWith(".md"));
+
 function documentTarget(value) {
   if (!URL.canParse(value)) return;
   const url = new URL(value);
@@ -33,7 +37,8 @@ function replaceReferences(markdown, rewrite) {
       if (body.slice(offset - 5, offset) === "curl ") return match;
       const value = match.replace(/[.,;:!?)]+$/, "");
       const target = documentTarget(value);
-      const replacement = target && rewrite(target);
+      if (!target) return match;
+      const replacement = rewrite(target);
       return replacement === undefined
         ? match
         : replacement + match.slice(value.length);
@@ -45,11 +50,7 @@ export async function bundleReferences(
   files,
   { preamble, fetch = fetchResource },
 ) {
-  const authored = [...files].filter(
-    ([file]) =>
-      file.endsWith(".md") &&
-      (file === "SKILL.md" || file.startsWith("references/")),
-  );
+  const authored = [...files].filter(([file]) => isAuthoredMarkdown(file));
   const targets = new Map();
   for (const [, content] of authored) {
     replaceReferences(content, (target) => {
@@ -92,15 +93,6 @@ export async function bundleReferences(
     occupied.set(target.file, target.url);
   }
 
-  const documents = [];
-  for (const target of targets.values()) {
-    const response = await fetch(target.url);
-    documents.push({
-      ...target,
-      text: response.text,
-      resolvedURL: response.url,
-    });
-  }
   const bundled = new Map(files);
   for (const [file, content] of authored) {
     bundled.set(
@@ -123,11 +115,10 @@ export async function bundleReferences(
       }),
     );
   }
-  for (const doc of documents) {
-    const header = preamble
-      .replaceAll("{{source_url}}", doc.resolvedURL)
-      .trim();
-    bundled.set(doc.file, `${header}\n\n${doc.text.trimEnd()}\n`);
+  for (const { file, url } of targets.values()) {
+    const response = await fetch(url);
+    const header = preamble.replaceAll("{{source_url}}", response.url).trim();
+    bundled.set(file, `${header}\n\n${response.text.trimEnd()}\n`);
   }
   return bundled;
 }

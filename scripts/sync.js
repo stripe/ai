@@ -140,6 +140,7 @@ const run = async ({ fetch = fetchResource, bundleReferencesFor } = {}) => {
 
   const { syncBundledReferences } = await import("./sync-bundled-references.mjs");
   await syncBundledReferences({
+    skills,
     skillsDir: SKILLS_DIR,
     pluginSkillsDir: CLAUDE_SKILLS_DIR,
     fetch,
