@@ -39,9 +39,10 @@ Separately, at session start we check for a newer Stripe CLI version and, if
 found, suggest the agent recommend installing it. We never install anything
 ourselves.
 
-**To turn off skill usage events and feedback prompts**, set `DISABLE_TELEMETRY` or
-`DO_NOT_TRACK` to `1` or `true` in your environment. The CLI version check isn't
-telemetry (no usage data is sent) and isn't affected.
+**To turn off skill usage events and feedback prompts**, set `DISABLE_TELEMETRY`,
+`DO_NOT_TRACK`, or `STRIPE_CLI_TELEMETRY_OPTOUT` to `1` or `true` in your
+environment. The CLI version check isn't telemetry (no usage data is sent) and
+isn't affected.
 
 ## Plugin auth
 
