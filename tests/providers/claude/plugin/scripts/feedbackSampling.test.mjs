@@ -64,7 +64,6 @@ function stripeActivityTranscript(t, term) {
   return transcriptPath;
 }
 
-
 function configWithRules(sampleRules, eventOverrides = {}) {
   return {
     ...feedbackSampling,
