@@ -22,7 +22,7 @@ export function lastTurnIncludesStripeActivity(event) {
   return transcriptLastTurnHas(
     event?.transcript_path,
     transcriptEntryIncludesStripeActivity,
-    );
+  );
 }
 
 function valueAsText(value) {
@@ -201,7 +201,7 @@ function isStripeCliCommand(command) {
     if (
       token === 'sudo' ||
       /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)
-      ) {
+    ) {
       index += 1;
       continue;
     }
