@@ -230,3 +230,32 @@ test('throws when the transcript file is missing', () => {
     }),
   );
 });
+
+test('falls back to the default chunk size for invalid values', (t) => {
+  const transcriptPath = writeTranscript(t, [
+    userPrompt('Help me integrate Stripe'),
+  ]);
+  const event = { transcript_path: transcriptPath };
+
+  // 0 would never advance through the file.
+  for (const transcriptReadChunkBytes of [0, -1, 1.5, '64', null]) {
+    assert.equal(
+      lastTurnMentioned(/stripe/i, event, { transcriptReadChunkBytes }),
+      true,
+    );
+  }
+});
+
+test('feedbackSampleRate reads the transcript with the remote chunk size', (t) => {
+  const transcriptPath = writeTranscript(t, [
+    userPrompt('Help me integrate Stripe'),
+  ]);
+  const event = { transcript_path: transcriptPath };
+
+  assert.equal(
+    feedbackSampleRate('UserPromptSubmit', event, {
+      misc_constants: { transcript_read_chunk_bytes: 3 },
+    }),
+    0.01,
+  );
+});
