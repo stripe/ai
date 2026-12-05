@@ -117,7 +117,29 @@ test('feedback prompts provide direct, valid CLI guidance', () => {
 });
 
 test('sampled UserPromptSubmit emits feedback about the previous turn', (t) => {
-  const transcriptPath = writeTranscript(t, 'Help me integrate Stripe');
+const transcriptPath = writeTranscriptEntries(t, [
+  {
+    type: 'user',
+    message: { role: 'user', content: 'Help me integrate Stripe' },
+  },
+  {
+    type: 'assistant',
+    message: {
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool_use',
+          name: 'mcp__stripe__search_stripe_documentation',
+          input: { query: 'integrate Stripe' },
+        },
+        ],
+    },
+  },
+  {
+    type: 'assistant',
+    message: { role: 'assistant', content: 'Done.' },
+  },
+  ]);
   const event = {
     hook_event_name: 'UserPromptSubmit',
     prompt: 'What should I do next?',
@@ -437,7 +459,30 @@ test('sampled PostToolUse treats Metronome-related Agent work as Stripe work', (
   });
 });
 
-test('lifecycle hooks use product multipliers at their event base rates', () => {
+test('lifecycle hooks use product multipliers at their event base rates', (t) => {
+  const transcriptPath = writeTranscriptEntries(t, [
+    {
+      type: 'user',
+      message: { role: 'user', content: 'Help me integrate Stripe' },
+    },
+    {
+      type: 'assistant',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            name: 'mcp__stripe__search_stripe_documentation',
+            input: { query: 'integrate Stripe' },
+          },
+          ],
+      },
+    },
+    {
+      type: 'assistant',
+      message: { role: 'assistant', content: 'Done.' },
+    },
+    ]);
   for (const term of ['Stripe', 'Stripe and Metronome']) {
     for (const [script, event, draw, message] of [
       [
@@ -464,7 +509,7 @@ test('lifecycle hooks use product multipliers at their event base rates', () => 
       ],
       [
         'lifecycle/userPromptSubmit.mjs',
-        { last_assistant_message: term },
+        { last_assistant_message: term, transcript_path: transcriptPath },
         0.05,
         PER_TURN_FEEDBACK_MESSAGE,
       ],
