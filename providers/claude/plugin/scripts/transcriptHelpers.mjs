@@ -5,11 +5,23 @@ import {
   readSync,
 } from 'node:fs';
 import { TRANSCRIPT_READ_CHUNK_BYTES } from './constants.mjs';
+import { isStripeToolCall } from './feedback.mjs';
 
 export function lastTurnMentioned(pattern, event) {
   return (
     matchesPattern(event?.last_assistant_message, pattern) ||
     transcriptLastTurnMatches(event?.transcript_path, pattern)
+  );
+}
+
+// True when the previous turn contains an actual Stripe tool call: a Stripe
+// MCP tool, a `stripe:` / `metronome-` Skill call, or a `stripe` CLI
+// invocation. Plain text mentions and raw tool output do not count, so an
+// unrelated "stripe" substring in fetched data cannot trigger feedback.
+export function lastTurnIncludesStripeActivity(event) {
+  return transcriptLastTurnHas(
+    event?.transcript_path,
+    transcriptEntryIncludesStripeActivity,
   );
 }
 
@@ -160,23 +172,67 @@ function* readLinesFromEnd(transcriptPath) {
   }
 }
 
+function transcriptEntryIncludesStripeActivity(entry) {
+  const content = entry?.message?.content;
+  return Array.isArray(content) && content.some(isStripeActivityBlock);
+}
+
+function isStripeActivityBlock(block) {
+  if (!block || typeof block !== 'object' || block.type !== 'tool_use') {
+    return false;
+  }
+  if (isStripeToolCall({ tool_name: block.name }, block.input)) {
+    return true;
+  }
+  return block.name === 'Bash' && isStripeCliCommand(block.input?.command);
+}
+
+// Matches a `stripe` CLI invocation: the first token after an optional
+// leading `sudo` and `VAR=value` environment assignments. Anything else
+// (`npx stripe`, `echo stripe`, `stripe` inside a pipeline) is out of scope.
+function isStripeCliCommand(command) {
+  if (typeof command !== 'string') {
+    return false;
+  }
+  const tokens = command.trim().split(/\s+/);
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (
+      token === 'sudo' ||
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)
+    ) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  return tokens[index] === 'stripe';
+}
+
 function transcriptLastTurnMatches(transcriptPath, pattern) {
+  return transcriptLastTurnHas(transcriptPath, (entry) =>
+    matchesPattern(transcriptEntryText(entry), pattern),
+  );
+}
+
+function transcriptLastTurnHas(transcriptPath, predicate) {
   if (typeof transcriptPath !== 'string' || !transcriptPath) {
     return false;
   }
 
-  let matched = false;
+  let found = false;
   for (const line of readLinesFromEnd(transcriptPath)) {
     const entry = parseTranscriptLine(line);
     if (!entry) {
       continue;
     }
 
-    if (matchesPattern(transcriptEntryText(entry), pattern)) {
-      matched = true;
+    if (predicate(entry)) {
+      found = true;
     }
     if (isHumanPrompt(entry)) {
-      return matched;
+      return found;
     }
   }
   return false;

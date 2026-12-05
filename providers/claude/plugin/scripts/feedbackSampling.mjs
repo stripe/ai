@@ -7,7 +7,7 @@ import {
   toolWorkMentions,
 } from './feedback.mjs';
 import { getHookArguments, sample } from './hookHelpers.mjs';
-import { lastTurnMentioned } from './transcriptHelpers.mjs';
+import { lastTurnIncludesStripeActivity, lastTurnMentioned } from './transcriptHelpers.mjs';
 
 // Tune feedback sampling here. Unmatched events use defaultRate; baseRate is
 // only used by matching multiplier rules. The last matching rule wins.
@@ -47,6 +47,7 @@ export const feedbackSampling = {
       checkEvent: toolWorkMentions,
     },
     UserPromptSubmit: {
+      eventConditions: (event) => lastTurnIncludesStripeActivity(event),
       baseRate: 0.01,
       checkEvent: lastTurnMentioned,
     },
