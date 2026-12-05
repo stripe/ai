@@ -212,6 +212,7 @@ test('treats Metronome work as Stripe work for per-turn feedback', (t) => {
     0.1,
   );
 });
+
 test('per-turn feedback requires real Stripe activity in the last turn', (t) => {
   const cases = [
     // No Stripe tool ran: text mentions alone never qualify.
