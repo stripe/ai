@@ -8,7 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { feedbackSampleRate } from '../../../../../providers/claude/plugin/scripts/feedbackSampling.mjs';
-import { lastTurnMentioned } from '../../../../../providers/claude/plugin/scripts/transcriptHelpers.mjs';
+import {
+  lastTurnIncludesStripeActivity,
+  lastTurnMentioned,
+} from '../../../../../providers/claude/plugin/scripts/transcriptHelpers.mjs';
 
 function writeTranscript(t, entries) {
   const directory = mkdtempSync(join(tmpdir(), 'stripe-transcript-'));
@@ -169,6 +172,13 @@ test('accepts patterns unrelated to Stripe', (t) => {
 test('provides per-turn Stripe feedback logic', (t) => {
   const transcriptPath = writeTranscript(t, [
     userPrompt('Help me configure Stripe'),
+    assistantContent([
+      {
+        type: 'tool_use',
+        name: 'mcp__stripe__search_stripe_documentation',
+        input: { query: 'configure Stripe' },
+      },
+      ]),
     assistantContent([{ type: 'text', text: 'Done.' }]),
   ]);
 
@@ -184,6 +194,13 @@ test('provides per-turn Stripe feedback logic', (t) => {
 test('treats Metronome work as Stripe work for per-turn feedback', (t) => {
   const transcriptPath = writeTranscript(t, [
     userPrompt('Help me ingest usage events into Metronome'),
+    assistantContent([
+      {
+        type: 'tool_use',
+        name: 'Skill',
+        input: { skill: 'metronome-rate-cards' },
+      },
+      ]),
     assistantContent([{ type: 'text', text: 'Done.' }]),
   ]);
 
@@ -194,6 +211,280 @@ test('treats Metronome work as Stripe work for per-turn feedback', (t) => {
     }),
     0.1,
   );
+});
+test('per-turn feedback requires real Stripe activity in the last turn', (t) => {
+  const cases = [
+    // No Stripe tool ran: text mentions alone never qualify.
+    {
+      entries: [
+        userPrompt('Help me configure Stripe'),
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0,
+    },
+    // Raw tool output mentioning Stripe is not Stripe activity.
+    {
+      entries: [
+        userPrompt('Complete the payment task'),
+        {
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                content: 'Installed stripe successfully',
+              },
+              ],
+          },
+        },
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0,
+    },
+    // Hook output mentioning Stripe is not Stripe activity.
+    {
+      entries: [
+        userPrompt('Complete the payment task'),
+        {
+          type: 'attachment',
+          attachment: {
+            type: 'hook_additional_context',
+            content: ['Stripe feedback is available'],
+          },
+        },
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0,
+    },
+    // A non-Stripe tool call whose input mentions Stripe is not activity.
+    {
+      entries: [
+        userPrompt('Complete the payment task'),
+        assistantContent([
+          {
+            type: 'tool_use',
+            name: 'Write',
+            input: {
+              file_path: '/tmp/client.js',
+              content: "import Stripe from 'stripe';",
+            },
+          },
+          ]),
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0,
+    },
+    // A Stripe MCP tool call qualifies.
+    {
+      entries: [
+        userPrompt('Help me configure Stripe'),
+        assistantContent([
+          {
+            type: 'tool_use',
+            name: 'mcp__stripe__search_stripe_documentation',
+            input: { query: 'configure Stripe' },
+          },
+          ]),
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0.01,
+    },
+    // A Stripe Skill call qualifies.
+    {
+      entries: [
+        userPrompt('Help me configure Stripe'),
+        assistantContent([
+          {
+            type: 'tool_use',
+            name: 'Skill',
+            input: { skill: 'stripe:stripe-docs' },
+          },
+          ]),
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0.01,
+    },
+    // A `stripe` CLI invocation qualifies.
+    {
+      entries: [
+        userPrompt('List my Stripe customers'),
+        assistantContent([
+          {
+            type: 'tool_use',
+            name: 'Bash',
+            input: { command: 'stripe customers list' },
+          },
+          ]),
+        assistantContent([{ type: 'text', text: 'Done.' }]),
+        ],
+      expected: 0.01,
+    },
+    ];
+
+  for (const { entries, expected } of cases) {
+    const transcriptPath = writeTranscript(t, entries);
+    assert.equal(
+      feedbackSampleRate('UserPromptSubmit', {
+        transcript_path: transcriptPath,
+        last_assistant_message: 'Done.',
+      }),
+      expected,
+      );
+  }
+});
+
+test('lastTurnIncludesStripeActivity checks tool calls only', (t) => {
+  const cases = [
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'mcp__stripe__search_stripe_documentation',
+          input: {},
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'mcp__plugin_stripe_stripe__search',
+          input: {},
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Skill',
+          input: { skill: 'stripe:stripe-docs' },
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Skill',
+          input: { skill: 'metronome-rate-cards' },
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Bash',
+          input: { command: 'stripe customers list' },
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Bash',
+          input: { command: 'sudo stripe login' },
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Bash',
+          input: { command: 'STRIPE_API_KEY=sk_test_123 stripe feedback' },
+        },
+        ],
+      expected: true,
+    },
+    {
+      content: [{ type: 'text', text: 'Help me configure Stripe' }],
+      expected: false,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Write',
+          input: { content: "import Stripe from 'stripe';" },
+        },
+        ],
+      expected: false,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Bash',
+          input: { command: 'npx stripe customers list' },
+        },
+        ],
+      expected: false,
+    },
+    {
+      content: [
+        {
+          type: 'tool_use',
+          name: 'Bash',
+          input: { command: 'echo stripe' },
+        },
+        ],
+      expected: false,
+    },
+    ];
+
+  for (const { content, expected } of cases) {
+    const transcriptPath = writeTranscript(t, [
+      userPrompt('Do the task'),
+      assistantContent(content),
+      assistantContent([{ type: 'text', text: 'Done.' }]),
+      ]);
+    assert.equal(
+      lastTurnIncludesStripeActivity({ transcript_path: transcriptPath }),
+      expected,
+      );
+  }
+
+  // Tool results and hook output never count, even when they mention Stripe.
+  for (const entry of [
+    {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [
+          { type: 'tool_result', content: 'Installed stripe successfully' },
+          ],
+      },
+    },
+    {
+      type: 'attachment',
+      attachment: {
+        type: 'hook_additional_context',
+        content: ['Stripe feedback is available'],
+      },
+    },
+    ]) {
+    const transcriptPath = writeTranscript(t, [
+      userPrompt('Do the task'),
+      entry,
+      assistantContent([{ type: 'text', text: 'Done.' }]),
+      ]);
+    assert.equal(
+      lastTurnIncludesStripeActivity({ transcript_path: transcriptPath }),
+      false,
+      );
+  }
+
+  assert.equal(lastTurnIncludesStripeActivity({}), false);
 });
 
 test('reads a latest-turn entry larger than one transcript chunk', (t) => {
