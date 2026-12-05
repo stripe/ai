@@ -117,28 +117,28 @@ test('feedback prompts provide direct, valid CLI guidance', () => {
 });
 
 test('sampled UserPromptSubmit emits feedback about the previous turn', (t) => {
-const transcriptPath = writeTranscriptEntries(t, [
-  {
-    type: 'user',
-    message: { role: 'user', content: 'Help me integrate Stripe' },
-  },
-  {
-    type: 'assistant',
-    message: {
-      role: 'assistant',
-      content: [
-        {
-          type: 'tool_use',
-          name: 'mcp__stripe__search_stripe_documentation',
-          input: { query: 'integrate Stripe' },
-        },
-        ],
+  const transcriptPath = writeTranscriptEntries(t, [
+    {
+      type: 'user',
+      message: { role: 'user', content: 'Help me integrate Stripe' },
     },
-  },
-  {
-    type: 'assistant',
-    message: { role: 'assistant', content: 'Done.' },
-  },
+    {
+      type: 'assistant',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            name: 'mcp__stripe__search_stripe_documentation',
+            input: { query: 'integrate Stripe' },
+          },
+        ],
+      },
+    },
+    {
+      type: 'assistant',
+      message: { role: 'assistant', content: 'Done.' },
+    },
   ]);
   const event = {
     hook_event_name: 'UserPromptSubmit',
@@ -475,14 +475,14 @@ test('lifecycle hooks use product multipliers at their event base rates', (t) =>
             name: 'mcp__stripe__search_stripe_documentation',
             input: { query: 'integrate Stripe' },
           },
-          ],
+        ],
       },
     },
     {
       type: 'assistant',
       message: { role: 'assistant', content: 'Done.' },
     },
-    ]);
+  ]);
   for (const term of ['Stripe', 'Stripe and Metronome']) {
     for (const [script, event, draw, message] of [
       [

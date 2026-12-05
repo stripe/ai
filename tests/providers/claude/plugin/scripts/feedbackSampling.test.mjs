@@ -28,12 +28,12 @@ function stripeActivityTranscript(t, term) {
   const transcriptPath = join(directory, 'transcript.jsonl');
   const toolUse =
     term === 'Metronome'
-          ? {
-              type: 'tool_use',
-              name: 'Skill',
-              input: { skill: 'metronome-rate-cards' },
-            }
-        : {
+      ? {
+          type: 'tool_use',
+          name: 'Skill',
+          input: { skill: 'metronome-rate-cards' },
+        }
+      : {
           type: 'tool_use',
           name: 'mcp__stripe__search_stripe_documentation',
           input: { query: term },
@@ -54,13 +54,13 @@ function stripeActivityTranscript(t, term) {
         content: [{ type: 'text', text: 'Done.' }],
       },
     },
-    ];
+  ];
   writeFileSync(
     transcriptPath,
     `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`,
     'utf8',
-    );
-  t.after(() => rmSync(directory, { recursive: true, force: true}));
+  );
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
   return transcriptPath;
 }
 
@@ -183,8 +183,8 @@ test('event-specific rules run after shared rules and can disable sampling', (t)
       'UserPromptSubmit',
       {
         transcript_path: stripeActivityTranscript(t, 'Metronome'),
-        last_assistant_message: 'Metronome,
-      }),
+        last_assistant_message: 'Metronome',
+      },
       config,
     ),
     0.1,
