@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import {
+  cliInstalled,
   fetchFeedbackConfig,
   getStripeCliGuidance,
   getStripeCliStatus,
@@ -36,9 +37,13 @@ await runHook(async () => {
     return;
   }
 
-  const status = getStripeCliStatus();
+  // Only the startup guidance needs the login check (`stripe whoami`).
+  const status = showGuidance
+    ? getStripeCliStatus()
+    : { installed: cliInstalled() };
 
-  if (fetchConfig && status.loggedIn) {
+  
+  if (fetchConfig && status.installed) {
     const config = fetchFeedbackConfig();
     if (config) {
       saveFeedbackConfig(event.session_id, config);

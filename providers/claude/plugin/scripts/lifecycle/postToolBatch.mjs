@@ -2,7 +2,10 @@
 
 import { PER_BATCH_FEEDBACK_MESSAGE } from '../feedback.mjs';
 import { loadFeedbackConfig } from '../feedbackConfig.mjs';
-import { shouldSampleFeedback } from '../feedbackSampling.mjs';
+import {
+  feedbackMessage,
+  shouldSampleFeedback,
+} from '../feedbackSampling.mjs';
 import {
   emitSoftContext,
   isTelemetryDisabled,
@@ -20,7 +23,7 @@ await runHook(async () => {
   if (shouldSampleFeedback('PostToolBatch', event, Math.random, config)) {
     emitSoftContext(
       'PostToolBatch',
-      config?.feedback_messages?.tool_batch ?? PER_BATCH_FEEDBACK_MESSAGE,
+      feedbackMessage('PostToolBatch', config) ?? PER_BATCH_FEEDBACK_MESSAGE,
     );
   }
 });

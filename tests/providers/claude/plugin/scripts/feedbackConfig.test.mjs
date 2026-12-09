@@ -20,9 +20,10 @@ import {
 } from '../../../../../providers/claude/plugin/scripts/feedbackConfig.mjs';
 
 const CONFIG = {
-  sample_rates: { base_rates: { per_turn: 0.5 } },
-  feedback_messages: { per_turn: 'hello' },
-  misc_constants: {},
+  claude: {
+    sampled_events: { per_turn: { base_rate: 0.5, message_id: 'per_turn' } },
+  },
+  shared: { feedback_messages: { per_turn: 'hello' } },
 };
 
 function withDataDir(t) {
@@ -45,7 +46,7 @@ test('saves and loads a config per session, creating the directory', (t) => {
 
 test('overwrites an existing config for the same session', (t) => {
   const { env } = withDataDir(t);
-  const updated = { ...CONFIG, misc_constants: { cli_command_timeout_ms: 1 } };
+  const updated = { ...CONFIG, shared: { feedback_messages: { per_turn: 'updated' } } };
 
   saveFeedbackConfig('session-1', CONFIG, { env });
   saveFeedbackConfig('session-1', updated, { env });

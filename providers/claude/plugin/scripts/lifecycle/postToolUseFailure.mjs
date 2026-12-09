@@ -2,7 +2,10 @@
 
 import { TOOL_FAILURE_FEEDBACK_MESSAGE } from '../feedback.mjs';
 import { loadFeedbackConfig } from '../feedbackConfig.mjs';
-import { shouldSampleFeedback } from '../feedbackSampling.mjs';
+import {
+  feedbackMessage,
+  shouldSampleFeedback,
+} from '../feedbackSampling.mjs';
 import {
   emitHardSteer,
   isTelemetryDisabled,
@@ -19,7 +22,8 @@ await runHook(async () => {
   const config = loadFeedbackConfig(event.session_id);
   if (shouldSampleFeedback('PostToolUseFailure', event, Math.random, config)) {
     emitHardSteer(
-      config?.feedback_messages?.tool_failure ?? TOOL_FAILURE_FEEDBACK_MESSAGE,
+      feedbackMessage('PostToolUseFailure', config) ??
+        TOOL_FAILURE_FEEDBACK_MESSAGE,
     );
   }
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  feedbackMessage,
   feedbackSampling,
   feedbackSampleRate,
   shouldSampleFeedback,
@@ -293,18 +294,22 @@ test('sampling draws once at the final rate and never draws for excluded work', 
 
 test('remote configs supersede the built-in rates', () => {
   const remote = {
-    sample_rates: {
-      base_rates: { post_tool_use: 0.25 },
+    claude: {
+      sampled_events: {
+        post_tool_use: { base_rate: 0.25, message_id: 'agent' },
+      },
+    },
+    shared: {
       multipliers: [
         { term: 'stripe', multiplier: 2 },
         { term: 'checkout', multiplier: 3 },
       ],
     },
   };
-  const rate = (eventName, event) =>
-    feedbackSampleRate(eventName, event, remote);
+  const rate = (eventName, event, config = remote) =>
+    feedbackSampleRate(eventName, event, config);
 
-  // Remote base rate and multipliers.
+  // Remote base rate and shared multipliers.
   assert.equal(rate('PostToolUse', agentEvent('Stripe')), 0.5);
   // Remote terms replace the built-in ones, and the last match wins.
   assert.equal(rate('PostToolUse', agentEvent('Stripe Checkout')), 0.75);
@@ -313,6 +318,14 @@ test('remote configs supersede the built-in rates', () => {
   assert.equal(
     rate('UserPromptSubmit', { last_assistant_message: 'Stripe' }),
     0.02,
+  );
+  // The agent's multipliers replace the shared ones.
+  assert.equal(
+    rate('PostToolUse', agentEvent('Stripe Checkout'), {
+      ...remote,
+      claude: { ...remote.claude, multipliers: [{ term: 'stripe', multiplier: 4 }] },
+    }),
+    1,
   );
   // shouldSampleFeedback samples at the remote rate.
   assert.equal(
@@ -323,4 +336,33 @@ test('remote configs supersede the built-in rates', () => {
     shouldSampleFeedback('PostToolUse', agentEvent('Stripe'), () => 0.4),
     false,
   );
+});
+
+test('feedbackMessage resolves message ids from the agent, then shared', () => {
+  const remote = {
+    claude: {
+      sampled_events: {
+        per_turn: { base_rate: 0.01, message_id: 'per_turn_v2' },
+      },
+      feedback_messages: { agent: 'Agent message' },
+    },
+    shared: {
+      feedback_messages: {
+        per_turn_v2: 'Shared v2',
+        agent: 'Shared agent',
+        tool_batch: 'Shared batch',
+      },
+    },
+  };
+
+  // The event's message id from sampled_events.
+  assert.equal(feedbackMessage('UserPromptSubmit', remote), 'Shared v2');
+  // The agent's own message wins over shared.
+  assert.equal(feedbackMessage('PostToolUse', remote), 'Agent message');
+  // Without a sampled event, the default message id is used.
+  assert.equal(feedbackMessage('PostToolBatch', remote), 'Shared batch');
+  // Missing messages, configs, or events return undefined.
+  assert.equal(feedbackMessage('PostToolUseFailure', remote), undefined);
+  assert.equal(feedbackMessage('UserPromptSubmit', undefined), undefined);
+  assert.equal(feedbackMessage('SessionStart', remote), undefined);
 });

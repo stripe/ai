@@ -513,20 +513,25 @@ test('lifecycle hooks use the feedback config saved for the session', (t) => {
   saveFeedbackConfig(
     'session-1',
     {
-      sample_rates: {
-        base_rates: {
-          post_tool_batch: 0.9,
-          post_tool_use: 0.9,
-          tool_failure: 0.9,
-          per_turn: 0.9,
+      claude: {
+        sampled_events: {
+          // A message id that is not the event's default.
+          post_tool_batch: { base_rate: 0.9, message_id: 'batch_v2' },
+          post_tool_use: { base_rate: 0.9, message_id: 'agent' },
+          tool_failure: { base_rate: 0.9, message_id: 'tool_failure' },
+          per_turn: { base_rate: 0.9, message_id: 'per_turn' },
         },
-        multipliers: [{ term: 'stripe', multiplier: 1 }],
+        // Agent messages take precedence over shared ones.
+        feedback_messages: { agent: 'Remote agent' },
       },
-      feedback_messages: {
-        tool_batch: 'Remote batch',
-        agent: 'Remote agent',
-        tool_failure: 'Remote failure',
-        per_turn: 'Remote per turn',
+      shared: {
+        multipliers: [{ term: 'stripe', multiplier: 1 }],
+        feedback_messages: {
+          batch_v2: 'Remote batch',
+          agent: 'Shared agent',
+          tool_failure: 'Remote failure',
+          per_turn: 'Remote per turn',
+        },
       },
     },
     { env },
@@ -873,13 +878,16 @@ exit 1
 });
 
 const REMOTE_FEEDBACK_CONFIG = {
-  sample_rates: { base_rates: { per_turn: 0.5 } },
-  feedback_messages: { per_turn: 'Remote per-turn message' },
-  misc_constants: {},
+  claude: {
+    sampled_events: { per_turn: { base_rate: 0.5, message_id: 'per_turn' } },
+  },
+  shared: { feedback_messages: { per_turn: 'Remote per-turn message' } },
 };
 
 // A logged-in, up-to-date CLI that logs every invocation and serves
-// REMOTE_FEEDBACK_CONFIG from `stripe get`.
+// REMOTE_FEEDBACK_CONFIG from `stripe feedback config`. Set
+// STRIPE_FAKE_CONFIG_FAILURE=1 for an API error, or STRIPE_FAKE_OLD_CLI=1 for a
+// CLI that predates the command.
 function createFeedbackConfigCli(t) {
   const directory = createBinDirectory(t);
   const log = join(directory, 'calls.log');
@@ -900,8 +908,17 @@ if [ "$1" = "whoami" ]; then
   fi
   exit 0
 fi
-if [ "$1" = "get" ]; then
-  if [ "$STRIPE_FAKE_GET_FAILURE" = "1" ]; then
+if [ "$1" = "feedback" ] && [ "$2" = "config" ]; then
+  if [ "$STRIPE_FAKE_AUTHENTICATED" = "0" ]; then
+    echo 'You have not configured API keys yet.' >&2
+    exit 1
+  fi
+  if [ "$STRIPE_FAKE_OLD_CLI" = "1" ]; then
+    echo "unknown flag: --ai-agent" >&2
+    exit 1
+  fi
+  if [ "$STRIPE_FAKE_CONFIG_FAILURE" = "1" ]; then
+    echo 'failed to retrieve feedback configuration (status 403)' >&2
     exit 1
   fi
   echo '${JSON.stringify(REMOTE_FEEDBACK_CONFIG)}'
@@ -942,8 +959,26 @@ test('SessionStart saves the remote feedback config for the session', (t) => {
   assert.deepEqual(calls(), [
     'stripe --version',
     'stripe whoami --format json',
-    'stripe get /v1/_unstable/feedback/config -d ai_agent=claude_code --stripe-version 2026-03-25.preview',
+    'stripe feedback config --ai-agent claude',
     'npm view @stripe/cli version',
+  ]);
+});
+
+test('SessionStart fetches for resumed and cleared sessions without whoami', (t) => {
+  const { env, calls, savedConfig } = createFeedbackConfigCli(t);
+
+  for (const [sessionId, source] of [
+    ['resumed', 'resume'],
+    ['cleared', 'clear'],
+  ]) {
+    assertSilentHook(runSessionStart(sessionId, source, env));
+    assert.deepEqual(savedConfig(sessionId), REMOTE_FEEDBACK_CONFIG);
+  }
+  assert.deepEqual(calls(), [
+    'stripe --version',
+    'stripe feedback config --ai-agent claude',
+    'stripe --version',
+    'stripe feedback config --ai-agent claude',
   ]);
 });
 
@@ -969,7 +1004,7 @@ test('SessionStart skips fetching when the session already has a config', (t) =>
   assert.deepEqual(savedConfig('session-1'), cachedConfig);
 });
 
-test('SessionStart skips the config fetch when it cannot be used', (t) => {
+test('SessionStart saves no config when the fetch is skipped or fails', (t) => {
   const { env, calls, savedConfig } = createFeedbackConfigCli(t);
 
   const loggedOut = runSessionStart('logged-out', 'startup', {
@@ -994,16 +1029,29 @@ test('SessionStart skips the config fetch when it cannot be used', (t) => {
     }),
   );
   assertSilentHook(runSessionStart(undefined, 'resume', env));
-  assert.ok(!calls().some((call) => call.startsWith('stripe get')));
-
-  assertSilentHook(
-    runSessionStart('get-failure', 'startup', {
-      ...env,
-      STRIPE_FAKE_GET_FAILURE: '1',
-    }),
+  // The logged-out session still tries the command, which fails.
+  assert.equal(
+    calls().filter((call) => call.startsWith('stripe feedback config')).length,
+    1,
   );
-  assert.ok(calls().some((call) => call.startsWith('stripe get')));
-  for (const sessionId of ['logged-out', 'telemetry-off', 'get-failure']) {
+
+  // API errors and CLIs without the command fall back to the defaults.
+  for (const [sessionId, flag] of [
+    ['api-failure', 'STRIPE_FAKE_CONFIG_FAILURE'],
+    ['old-cli', 'STRIPE_FAKE_OLD_CLI'],
+  ]) {
+    assertSilentHook(runSessionStart(sessionId, 'startup', { ...env, [flag]: '1' }));
+  }
+  assert.equal(
+    calls().filter((call) => call.startsWith('stripe feedback config')).length,
+    3,
+  );
+  for (const sessionId of [
+    'logged-out',
+    'telemetry-off',
+    'api-failure',
+    'old-cli',
+  ]) {
     assert.equal(savedConfig(sessionId), undefined);
   }
 });

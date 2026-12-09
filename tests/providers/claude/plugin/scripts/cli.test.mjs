@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   cliLoggedIn,
+  fetchFeedbackConfig,
   getStripeCliGuidance,
   getStripeCliStatus,
   reportSkillUsage,
@@ -63,7 +64,7 @@ test('guidance CLI checks opt out of telemetry without affecting usage reporting
   };
 
   getStripeCliGuidance(run);
-  reportSkillUsage('stripe-docs', 3000, run);
+  reportSkillUsage('stripe-docs', run);
 
   assert.deepEqual(
     calls.map(({ command, args }) => [command, args[0]]),
@@ -97,4 +98,38 @@ test('getStripeCliStatus skips whoami when the CLI is not installed', () => {
     loggedIn: false,
   });
   assert.deepEqual(calls, ['--version']);
+});
+
+test('fetchFeedbackConfig runs stripe feedback config for claude', () => {
+  const config = {
+    claude: { sampled_events: { per_turn: { base_rate: 0.5, message_id: 'per_turn' } } },
+    shared: { feedback_messages: {} },
+  };
+  const calls = [];
+  const run = (command, args) => {
+    calls.push({ command, args, optOut: process.env.STRIPE_CLI_TELEMETRY_OPTOUT });
+    return { status: 0, stdout: `${JSON.stringify(config)}\n` };
+  };
+
+  assert.deepEqual(fetchFeedbackConfig(run), config);
+  assert.deepEqual(calls, [
+    {
+      command: 'stripe',
+      args: ['feedback', 'config', '--ai-agent', 'claude'],
+      optOut: '1',
+    },
+  ]);
+});
+
+test('fetchFeedbackConfig returns undefined when the command fails', () => {
+  for (const result of [
+    // CLIs without the command reject --ai-agent.
+    { status: 1, stdout: '', stderr: 'unknown flag: --ai-agent' },
+    { status: 1, stdout: '', stderr: 'failed to retrieve feedback configuration' },
+    { status: null, stdout: '', error: new Error('ETIMEDOUT') },
+    { status: 0, stdout: 'not json' },
+    { status: 0, stdout: '[]' },
+  ]) {
+    assert.equal(fetchFeedbackConfig(() => result), undefined);
+  }
 });

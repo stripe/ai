@@ -6,11 +6,12 @@ import {
   isStripeToolCall,
   toolWorkMentions,
 } from './feedback.mjs';
+import { FEEDBACK_CONFIG_AI_AGENT } from './constants.mjs';
 import { getHookArguments, sample } from './hookHelpers.mjs';
 import { lastTurnMentioned } from './transcriptHelpers.mjs';
 
 // Product terms and their multipliers, in the same shape as the backend
-// feedback config's sample_rates.multipliers, which replaces this list.
+// feedback config's multipliers, which replace this list.
 export const DEFAULT_MULTIPLIERS = [
   { term: 'stripe', multiplier: 1 },
   { term: 'metronome', multiplier: 10 },
@@ -63,13 +64,36 @@ export const feedbackSampling = {
   },
 };
 
-// Remote config field for each event's base rate.
-const REMOTE_BASE_RATE_FIELDS = {
-  PostToolBatch: 'post_tool_batch',
-  PostToolUse: 'post_tool_use',
-  PostToolUseFailure: 'tool_failure',
-  UserPromptSubmit: 'per_turn',
+// Each hook event's key in the backend config's sampled_events, and the
+// message id used when the config does not name one.
+const REMOTE_EVENTS = {
+  PostToolBatch: { sampledEvent: 'post_tool_batch', messageId: 'tool_batch' },
+  PostToolUse: { sampledEvent: 'post_tool_use', messageId: 'agent' },
+  PostToolUseFailure: { sampledEvent: 'tool_failure', messageId: 'tool_failure' },
+  UserPromptSubmit: { sampledEvent: 'per_turn', messageId: 'per_turn' },
 };
+
+function sampledEvent(eventName, config) {
+  return config?.[FEEDBACK_CONFIG_AI_AGENT]?.sampled_events?.[
+    REMOTE_EVENTS[eventName]?.sampledEvent
+  ];
+}
+
+// Returns the event's feedback message from the backend config: the agent's
+// own messages first, then the shared ones. Undefined when the config has
+// none, so callers fall back to their built-in message.
+export function feedbackMessage(eventName, config) {
+  const messageId =
+    sampledEvent(eventName, config)?.message_id ??
+    REMOTE_EVENTS[eventName]?.messageId;
+  if (messageId === undefined) {
+    return undefined;
+  }
+  return (
+    config?.[FEEDBACK_CONFIG_AI_AGENT]?.feedback_messages?.[messageId] ??
+    config?.shared?.feedback_messages?.[messageId]
+  );
+}
 
 // config is the session's saved backend feedback config. Any field it omits
 // falls back to the built-in value in defaultRules.
@@ -86,24 +110,22 @@ export function feedbackSampleRate(
     return 0;
   }
 
-  const sampleRates = config?.sample_rates;
   const baseRate =
-    sampleRates?.base_rates?.[REMOTE_BASE_RATE_FIELDS[eventName]] ??
-    policy.baseRate;
+    sampledEvent(eventName, config)?.base_rate ?? policy.baseRate;
   if (!Number.isFinite(baseRate) || baseRate < 0 || baseRate > 1) {
     throw new Error('Invalid feedback base rate');
   }
-  const sampleRules = sampleRates?.multipliers
-    ? multiplierRules(sampleRates.multipliers)
+  // The agent's multipliers replace the shared ones.
+  const multipliers =
+    config?.[FEEDBACK_CONFIG_AI_AGENT]?.multipliers ??
+    config?.shared?.multipliers;
+  const sampleRules = multipliers
+    ? multiplierRules(multipliers)
     : defaultRules.sampleRules;
-  const checkOptions = {
-    transcriptReadChunkBytes:
-      config?.misc_constants?.transcript_read_chunk_bytes,
-  };
 
   const context = {
     event,
-    checkEvent: (pattern) => policy.checkEvent(pattern, event, checkOptions),
+    checkEvent: (pattern) => policy.checkEvent(pattern, event),
   };
   let rate = defaultRules.defaultRate;
   // Optional event rules run after shared rules, so they take precedence.

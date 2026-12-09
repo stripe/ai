@@ -2,8 +2,6 @@ import { spawnSync } from 'node:child_process';
 import {
   CLI_COMMAND_TIMEOUT_MS,
   FEEDBACK_CONFIG_AI_AGENT,
-  FEEDBACK_CONFIG_PATH,
-  FEEDBACK_CONFIG_STRIPE_VERSION,
 } from './constants.mjs';
 
 export const CLI_NOT_INSTALLED_MESSAGE =
@@ -86,11 +84,7 @@ export function cliLoggedIn(run = spawnSync) {
   }
 }
 
-export function reportSkillUsage(
-  skillName,
-  timeoutMs = CLI_COMMAND_TIMEOUT_MS,
-  run = spawnSync,
-) {
+export function reportSkillUsage(skillName, run = spawnSync) {
   const args = [
     'agent',
     'report_usage',
@@ -101,7 +95,7 @@ export function reportSkillUsage(
   ];
 
   try {
-    run('stripe', args, { ...silentCommandOptions, timeout: timeoutMs });
+    run('stripe', args, silentCommandOptions);
   } catch {
     // Usage reporting must never affect the agent's work.
   }
@@ -120,27 +114,25 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-// Fetches the backend feedback config for agent plugin hooks. Returns
-// undefined on any failure so callers fall back to the built-in constants.
+// Fetches the backend feedback config for agent plugin hooks with
+// `stripe feedback config`, which resolves credentials for any mode and sets
+// the preview API version. It prints the config object and exits non-zero on
+// any API error. CLIs without the command reject `--ai-agent` and exit 1.
+// Returns undefined on any failure so callers fall back to the built-in
+// constants.
 export function fetchFeedbackConfig(run = spawnSync) {
   try {
     const result = runUntracked(run, 'stripe', [
-      'get',
-      FEEDBACK_CONFIG_PATH,
-      '-d',
-      `ai_agent=${FEEDBACK_CONFIG_AI_AGENT}`,
-      '--stripe-version',
-      FEEDBACK_CONFIG_STRIPE_VERSION,
+      'feedback',
+      'config',
+      '--ai-agent',
+      FEEDBACK_CONFIG_AI_AGENT,
     ]);
     if (result.error || result.status !== 0) {
       return undefined;
     }
     const payload = JSON.parse(result.stdout ?? '');
-    // `stripe get` can print an API error body with a zero exit status.
-    if (!isPlainObject(payload) || Object.hasOwn(payload, 'error')) {
-      return undefined;
-    }
-    return payload;
+    return isPlainObject(payload) ? payload : undefined;
   } catch {
     return undefined;
   }
