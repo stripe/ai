@@ -6,23 +6,10 @@ import {
 } from 'node:fs';
 import { TRANSCRIPT_READ_CHUNK_BYTES } from './constants.mjs';
 
-export function lastTurnMentioned(
-  pattern,
-  event,
-  { transcriptReadChunkBytes } = {},
-) {
-  // A non-positive chunk size would never advance through the file.
-  const chunkBytes =
-    Number.isInteger(transcriptReadChunkBytes) && transcriptReadChunkBytes > 0
-      ? transcriptReadChunkBytes
-      : TRANSCRIPT_READ_CHUNK_BYTES;
+export function lastTurnMentioned(pattern, event) {
   return (
     matchesPattern(event?.last_assistant_message, pattern) ||
-    transcriptLastTurnMatches(
-      event?.transcript_path,
-      pattern,
-      chunkBytes,
-    )
+    transcriptLastTurnMatches(event?.transcript_path, pattern)
   );
 }
 
@@ -122,7 +109,7 @@ function parseTranscriptLine(line) {
   }
 }
 
-function* readLinesFromEnd(transcriptPath, chunkBytes) {
+function* readLinesFromEnd(transcriptPath) {
   const file = openSync(transcriptPath, 'r');
 
   try {
@@ -130,7 +117,10 @@ function* readLinesFromEnd(transcriptPath, chunkBytes) {
     let leadingBytes = Buffer.alloc(0);
 
     while (position > 0) {
-      const bytesToRead = Math.min(chunkBytes, position);
+      const bytesToRead = Math.min(
+        TRANSCRIPT_READ_CHUNK_BYTES,
+        position,
+      );
       position -= bytesToRead;
 
       const chunk = Buffer.allocUnsafe(bytesToRead);
@@ -170,13 +160,13 @@ function* readLinesFromEnd(transcriptPath, chunkBytes) {
   }
 }
 
-function transcriptLastTurnMatches(transcriptPath, pattern, chunkBytes) {
+function transcriptLastTurnMatches(transcriptPath, pattern) {
   if (typeof transcriptPath !== 'string' || !transcriptPath) {
     return false;
   }
 
   let matched = false;
-  for (const line of readLinesFromEnd(transcriptPath, chunkBytes)) {
+  for (const line of readLinesFromEnd(transcriptPath)) {
     const entry = parseTranscriptLine(line);
     if (!entry) {
       continue;
