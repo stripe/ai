@@ -47,6 +47,7 @@ The sections below are a quick reference for common pitfalls and points of confu
 
 ### Using operations
 
+- Find provisioning operations with the `stripe_api_search` tool. Set `intent` to the action, such as `list` or `create`, and `resource` to a specific phrase such as `provisioning resources` or `provisioning provider connections`. Use `stripe_api_details` to read the full schema before calling an operation.
 - Provisioning operations are named `PostV2Provisioning*` and `GetV2Provisioning*`. Call them through `stripe_api_write` and `stripe_api_read`; no tool has those names itself.
 
 ### Onboarding
@@ -64,6 +65,8 @@ The sections below are a quick reference for common pitfalls and points of confu
 
 - You can buy a domain through Stripe Provisioning, attach it to a production Vercel deployment, and point a provisioning-managed domain’s DNS at that site.
 - Provisioning supports attaching a domain to a Vercel site and configuring supported DNS without requiring the user to visit provider pages or make manual DNS changes. Follow the [custom-domain guide](https://docs.stripe.com/projects/mcp.md#custom-domain).
+- After starting a DNS update, tell the user that the changes can take a few minutes to take effect. Keep them informed while waiting so they know the operation is still in progress.
+- For Squarespace, removing a domain cancels your subscription. You still own the domain for the remainder of the current period, but it won’t renew. After it expires, it stops working and eventually becomes available for registration again.
 
 ### Billing
 
