@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,6 +25,7 @@ import {
   TOOL_FAILURE_FEEDBACK_MESSAGE,
 } from '../../../../../providers/claude/plugin/scripts/feedback.mjs';
 import {
+  FEEDBACK_CONFIG_MAX_AGE_MS,
   feedbackConfigPath,
   saveFeedbackConfig,
 } from '../../../../../providers/claude/plugin/scripts/feedbackConfig.mjs';
@@ -65,10 +67,10 @@ function runLifecycle(script, event, env = {}, cwd) {
   });
 }
 
-function runSessionStart(sessionId, source, env, cwd) {
+function runSessionStart(source, env, cwd) {
   return runLifecycle(
     'lifecycle/sessionStart.mjs',
-    { hook_event_name: 'SessionStart', session_id: sessionId, source },
+    { hook_event_name: 'SessionStart', source },
     env,
     cwd,
   );
@@ -502,7 +504,7 @@ test('lifecycle hooks use product multipliers at their event base rates', () => 
   }
 });
 
-test('lifecycle hooks use the feedback config saved for the session', (t) => {
+test('lifecycle hooks use the saved feedback config', (t) => {
   const env = {
     CLAUDE_PLUGIN_DATA: createBinDirectory(t),
     // Above every built-in rate except tool failures, below the remote rates.
@@ -511,7 +513,6 @@ test('lifecycle hooks use the feedback config saved for the session', (t) => {
     )}`,
   };
   saveFeedbackConfig(
-    'session-1',
     {
       claude: {
         sampled_events: {
@@ -534,8 +535,10 @@ test('lifecycle hooks use the feedback config saved for the session', (t) => {
         },
       },
     },
-    { env },
+    env,
   );
+  // A data directory without a saved config keeps the built-in rates.
+  const noConfigEnv = { ...env, CLAUDE_PLUGIN_DATA: createBinDirectory(t) };
   const stripeCall = {
     tool_name: 'mcp__stripe__search_stripe_documentation',
     tool_input: { query: 'Stripe' },
@@ -563,15 +566,14 @@ test('lifecycle hooks use the feedback config saved for the session', (t) => {
       'Remote per turn',
     ],
   ]) {
-    for (const [sessionId, expected] of [
-      ['session-1', message],
-      // Sessions without a saved config keep the built-in rates.
-      ['session-2', undefined],
+    for (const [hookEnv, expected] of [
+      [env, message],
+      [noConfigEnv, undefined],
     ]) {
       const result = runLifecycle(
         script,
-        { ...event, session_id: sessionId },
-        env,
+        event,
+        hookEnv,
       );
       assert.ifError(result.error);
       assert.equal(result.status, 0, script);
@@ -579,14 +581,14 @@ test('lifecycle hooks use the feedback config saved for the session', (t) => {
         result.stdout && JSON.parse(result.stdout).hookSpecificOutput
           .additionalContext,
         expected ?? '',
-        `${script} ${sessionId}`,
+        `${script} ${expected ?? 'built-in'}`,
       );
     }
   }
 
   const failure = runLifecycle(
     'lifecycle/postToolUseFailure.mjs',
-    { ...stripeCall, session_id: 'session-1' },
+    stripeCall,
     env,
   );
   assert.ifError(failure.error);
@@ -758,9 +760,7 @@ fi
     STRIPE_UNTRUSTED_LOG: untrustedLog,
     STRIPE_TRUSTED_LOG: trustedLog,
   };
-  const installed = runSessionStart(
-    undefined,
-    'startup',
+  const installed = runSessionStart('startup',
     env,
     projectDirectory,
   );
@@ -783,9 +783,7 @@ fi
     [pluginRoot, pluginRoot, pluginRoot, pluginRoot],
   );
 
-  const missing = runSessionStart(
-    undefined,
-    'startup',
+  const missing = runSessionStart('startup',
     { ...env, PATH: '.' },
     projectDirectory,
   );
@@ -799,7 +797,7 @@ fi
 });
 
 test('SessionStart reports missing, outdated, and current CLI states', (t) => {
-  const missing = runSessionStart(undefined, 'startup', {
+  const missing = runSessionStart('startup', {
     PATH: createBinDirectory(t),
   });
   assert.ifError(missing.error);
@@ -844,7 +842,7 @@ exit 1
 `,
   );
 
-  const outdated = runSessionStart(undefined, 'startup', {
+  const outdated = runSessionStart('startup', {
     PATH: directory,
     STRIPE_FAKE_LATEST: '1.50.6',
     STRIPE_FAKE_VERSION: '1.50.1',
@@ -856,7 +854,7 @@ exit 1
     `${CLI_NOT_LOGGED_IN_MESSAGE} ${CLI_OUTDATED_MESSAGE}`,
   );
 
-  const current = runSessionStart(undefined, 'startup', {
+  const current = runSessionStart('startup', {
     PATH: directory,
     STRIPE_FAKE_AUTHENTICATED: '1',
     STRIPE_FAKE_LATEST: '1.50.6',
@@ -866,7 +864,7 @@ exit 1
   assert.equal(current.status, 0);
   assert.equal(current.stdout, '');
 
-  const registryFailure = runSessionStart(undefined, 'startup', {
+  const registryFailure = runSessionStart('startup', {
     PATH: directory,
     STRIPE_FAKE_AUTHENTICATED: '1',
     STRIPE_FAKE_NPM_FAILURE: '1',
@@ -943,19 +941,24 @@ echo "1.50.6"
   };
   const calls = () =>
     existsSync(log) ? readFileSync(log, 'utf8').trim().split(/\r?\n/) : [];
-  const savedConfig = (sessionId) => {
-    const file = feedbackConfigPath(sessionId, env);
+  const savedConfig = () => {
+    const file = feedbackConfigPath(env);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
   };
   return { env, calls, savedConfig };
 }
 
-test('SessionStart saves the remote feedback config for the session', (t) => {
+function expireSavedConfig(env) {
+  const seconds = (Date.now() - FEEDBACK_CONFIG_MAX_AGE_MS - 60_000) / 1000;
+  utimesSync(feedbackConfigPath(env), seconds, seconds);
+}
+
+test('SessionStart saves the remote feedback config', (t) => {
   const { env, calls, savedConfig } = createFeedbackConfigCli(t);
 
-  assertSilentHook(runSessionStart('session-1', 'startup', env));
+  assertSilentHook(runSessionStart('startup', env));
 
-  assert.deepEqual(savedConfig('session-1'), REMOTE_FEEDBACK_CONFIG);
+  assert.deepEqual(savedConfig(), REMOTE_FEEDBACK_CONFIG);
   assert.deepEqual(calls(), [
     'stripe --version',
     'stripe whoami --format json',
@@ -964,50 +967,65 @@ test('SessionStart saves the remote feedback config for the session', (t) => {
   ]);
 });
 
-test('SessionStart fetches for resumed and cleared sessions without whoami', (t) => {
-  const { env, calls, savedConfig } = createFeedbackConfigCli(t);
+test('SessionStart fetches on resume and clear without whoami', (t) => {
+  for (const source of ['resume', 'clear']) {
+    const { env, calls, savedConfig } = createFeedbackConfigCli(t);
 
-  for (const [sessionId, source] of [
-    ['resumed', 'resume'],
-    ['cleared', 'clear'],
-  ]) {
-    assertSilentHook(runSessionStart(sessionId, source, env));
-    assert.deepEqual(savedConfig(sessionId), REMOTE_FEEDBACK_CONFIG);
+    assertSilentHook(runSessionStart(source, env));
+
+    assert.deepEqual(savedConfig(), REMOTE_FEEDBACK_CONFIG);
+    assert.deepEqual(calls(), [
+      'stripe --version',
+      'stripe feedback config --ai-agent claude',
+    ]);
   }
-  assert.deepEqual(calls(), [
-    'stripe --version',
-    'stripe feedback config --ai-agent claude',
-    'stripe --version',
-    'stripe feedback config --ai-agent claude',
-  ]);
 });
 
-test('SessionStart skips fetching when the session already has a config', (t) => {
+test('SessionStart skips fetching while the cached config is fresh', (t) => {
   const { env, calls, savedConfig } = createFeedbackConfigCli(t);
   const cachedConfig = { cached: true };
-  saveFeedbackConfig('session-1', cachedConfig, { env });
+  saveFeedbackConfig(cachedConfig, env);
 
   // Without CLI guidance to show, the hook runs no CLI commands at all.
   for (const source of ['resume', 'clear']) {
-    assertSilentHook(runSessionStart('session-1', source, env));
+    assertSilentHook(runSessionStart(source, env));
   }
   assert.deepEqual(calls(), []);
 
   // Startup still checks the CLI for guidance, but does not refetch.
-  assertSilentHook(runSessionStart('session-1', 'startup', env));
+  assertSilentHook(runSessionStart('startup', env));
   assert.deepEqual(calls(), [
     'stripe --version',
     'stripe whoami --format json',
     'npm view @stripe/cli version',
   ]);
 
-  assert.deepEqual(savedConfig('session-1'), cachedConfig);
+  assert.deepEqual(savedConfig(), cachedConfig);
+});
+
+test('SessionStart refetches once the cached config expires', (t) => {
+  const { env, calls, savedConfig } = createFeedbackConfigCli(t);
+  saveFeedbackConfig({ cached: true }, env);
+  expireSavedConfig(env);
+
+  // A failed refresh keeps using the expired config.
+  assertSilentHook(
+    runSessionStart('resume', { ...env, STRIPE_FAKE_CONFIG_FAILURE: '1' }),
+  );
+  assert.deepEqual(savedConfig(), { cached: true });
+
+  assertSilentHook(runSessionStart('resume', env));
+  assert.deepEqual(savedConfig(), REMOTE_FEEDBACK_CONFIG);
+  assert.equal(
+    calls().filter((call) => call.startsWith('stripe feedback config')).length,
+    2,
+  );
 });
 
 test('SessionStart saves no config when the fetch is skipped or fails', (t) => {
   const { env, calls, savedConfig } = createFeedbackConfigCli(t);
 
-  const loggedOut = runSessionStart('logged-out', 'startup', {
+  const loggedOut = runSessionStart('startup', {
     ...env,
     STRIPE_FAKE_AUTHENTICATED: '0',
   });
@@ -1017,43 +1035,26 @@ test('SessionStart saves no config when the fetch is skipped or fails', (t) => {
     CLI_NOT_LOGGED_IN_MESSAGE,
   );
   assertSilentHook(
-    runSessionStart('telemetry-off', 'startup', {
-      ...env,
-      DISABLE_TELEMETRY: '1',
-    }),
+    runSessionStart('startup', { ...env, DISABLE_TELEMETRY: '1' }),
   );
   assertSilentHook(
-    runSessionStart('no-data-dir', 'startup', {
-      ...env,
-      CLAUDE_PLUGIN_DATA: '',
-    }),
+    runSessionStart('startup', { ...env, CLAUDE_PLUGIN_DATA: '' }),
   );
-  assertSilentHook(runSessionStart(undefined, 'resume', env));
-  // The logged-out session still tries the command, which fails.
+  // Only the logged-out run tries the command, which fails.
   assert.equal(
     calls().filter((call) => call.startsWith('stripe feedback config')).length,
     1,
   );
 
   // API errors and CLIs without the command fall back to the defaults.
-  for (const [sessionId, flag] of [
-    ['api-failure', 'STRIPE_FAKE_CONFIG_FAILURE'],
-    ['old-cli', 'STRIPE_FAKE_OLD_CLI'],
-  ]) {
-    assertSilentHook(runSessionStart(sessionId, 'startup', { ...env, [flag]: '1' }));
+  for (const flag of ['STRIPE_FAKE_CONFIG_FAILURE', 'STRIPE_FAKE_OLD_CLI']) {
+    assertSilentHook(runSessionStart('startup', { ...env, [flag]: '1' }));
   }
   assert.equal(
     calls().filter((call) => call.startsWith('stripe feedback config')).length,
     3,
   );
-  for (const sessionId of [
-    'logged-out',
-    'telemetry-off',
-    'api-failure',
-    'old-cli',
-  ]) {
-    assert.equal(savedConfig(sessionId), undefined);
-  }
+  assert.equal(savedConfig(), undefined);
 });
 
 const sampledPromptEnv = {

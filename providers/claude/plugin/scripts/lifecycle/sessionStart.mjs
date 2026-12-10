@@ -7,8 +7,7 @@ import {
   getStripeCliStatus,
 } from '../cli.mjs';
 import {
-  feedbackConfigPath,
-  loadFeedbackConfig,
+  feedbackConfigNeedsRefresh,
   saveFeedbackConfig,
 } from '../feedbackConfig.mjs';
 import {
@@ -18,21 +17,12 @@ import {
   runHook,
 } from '../hookHelpers.mjs';
 
-// Fetch once per session id. Startup, /clear, and forks get a new id. A resumed
-// session keeps its id, so it reuses the config saved when it started, as does
-// the same session resumed in parallel.
-function needsFeedbackConfig(sessionId) {
-  return (
-    !isTelemetryDisabled() &&
-    feedbackConfigPath(sessionId) !== undefined &&
-    loadFeedbackConfig(sessionId) === undefined
-  );
-}
-
 await runHook(async () => {
   const event = await readHookEvent();
   const showGuidance = event.source === 'startup';
-  const fetchConfig = needsFeedbackConfig(event.session_id);
+  // The cached config is shared by every session and refreshed once it
+  // expires, so most session starts skip the fetch.
+  const fetchConfig = !isTelemetryDisabled() && feedbackConfigNeedsRefresh();
   if (!showGuidance && !fetchConfig) {
     return;
   }
@@ -46,7 +36,7 @@ await runHook(async () => {
   if (fetchConfig && status.installed) {
     const config = fetchFeedbackConfig();
     if (config) {
-      saveFeedbackConfig(event.session_id, config);
+      saveFeedbackConfig(config);
     }
   }
 

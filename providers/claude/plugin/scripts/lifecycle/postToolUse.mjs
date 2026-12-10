@@ -24,7 +24,7 @@ await runHook(async () => {
   }
 
   const event = await readHookEvent();
-  const config = loadFeedbackConfig(event.session_id);
+  const config = loadFeedbackConfig();
   const argumentsValue = getHookArguments(event);
   const skillName = getStripeSkillName(
     event,

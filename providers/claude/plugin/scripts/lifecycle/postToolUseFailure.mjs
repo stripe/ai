@@ -19,7 +19,7 @@ await runHook(async () => {
   }
 
   const event = await readHookEvent();
-  const config = loadFeedbackConfig(event.session_id);
+  const config = loadFeedbackConfig();
   if (shouldSampleFeedback('PostToolUseFailure', event, Math.random, config)) {
     emitHardSteer(
       feedbackMessage('PostToolUseFailure', config) ??
