@@ -15,7 +15,8 @@ description: >
   vars, or any mention of projects.dev or adding/provisioning/connecting a cloud
   service.
 allowed-tools:
-  - Bash(stripe *)
+  - Bash(stripe projects *)
+  - Bash(stripe --version)
   - Bash(which stripe)
   - Skill
   - Read

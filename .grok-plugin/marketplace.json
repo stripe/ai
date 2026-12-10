@@ -9,7 +9,7 @@
       "name": "stripe",
       "source": "./providers/grok/plugin/",
       "description": "Stripe",
-      "version": "0.14.5",
+      "version": "0.14.6",
       "author": {
         "name": "Stripe"
       }
