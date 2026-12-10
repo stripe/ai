@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  feedbackMessage,
   feedbackSampling,
   feedbackSampleRate,
   shouldSampleFeedback,
@@ -64,6 +65,7 @@ test('the last matching product wins even when both terms appear', () => {
     feedbackSampleRate(
       'PostToolUse',
       event,
+      undefined,
       configWithRules([...feedbackSampling.sampleRules].reverse()),
     ),
     0.001,
@@ -71,43 +73,43 @@ test('the last matching product wins even when both terms appear', () => {
 });
 
 test('multipliers replace the rate rather than multiplying previous matches', () => {
-  const config = configWithRules([
+  const rules = configWithRules([
     { matches: () => true, multiplier: 2 },
     { matches: () => true, multiplier: 3 },
   ]);
   assert.equal(
-    feedbackSampleRate('PostToolUse', agentEvent('Stripe'), config),
+    feedbackSampleRate('PostToolUse', agentEvent('Stripe'), undefined, rules),
     0.003,
   );
 });
 
 test('exact rates override multipliers and support testing a new phrase', () => {
-  const config = configWithRules([
+  const rules = configWithRules([
     ...feedbackSampling.sampleRules,
     { matches: ({ checkEvent }) => checkEvent(/test feedback/i), rate: 1 },
   ]);
   for (const prompt of ['Stripe Metronome test feedback', 'test feedback']) {
     assert.equal(
-      feedbackSampleRate('PostToolUse', agentEvent(prompt), config),
+      feedbackSampleRate('PostToolUse', agentEvent(prompt), undefined, rules),
       1,
     );
   }
-  assert.equal(feedbackSampleRate('PostToolUse', agentEvent('CSS'), config), 0);
+  assert.equal(feedbackSampleRate('PostToolUse', agentEvent('CSS'), undefined, rules), 0);
 });
 
 test('a later multiplier can override an exact rate', () => {
-  const config = configWithRules([
+  const rules = configWithRules([
     { matches: () => true, rate: 1 },
     { matches: () => true, multiplier: 10 },
   ]);
   assert.equal(
-    feedbackSampleRate('PostToolUse', agentEvent('Stripe'), config),
+    feedbackSampleRate('PostToolUse', agentEvent('Stripe'), undefined, rules),
     0.01,
   );
 });
 
 test('event-specific rules run after shared rules and can disable sampling', () => {
-  const config = configWithRules(feedbackSampling.sampleRules, {
+  const rules = configWithRules(feedbackSampling.sampleRules, {
     sampleRules: [
       { matches: ({ checkEvent }) => checkEvent(/metronome/i), rate: 0.25 },
       {
@@ -117,29 +119,30 @@ test('event-specific rules run after shared rules and can disable sampling', () 
     ],
   });
   assert.equal(
-    feedbackSampleRate('PostToolUse', agentEvent('Metronome'), config),
+    feedbackSampleRate('PostToolUse', agentEvent('Metronome'), undefined, rules),
     0.25,
   );
   assert.equal(
-    feedbackSampleRate('PostToolUse', agentEvent('Metronome skip'), config),
+    feedbackSampleRate('PostToolUse', agentEvent('Metronome skip'), undefined, rules),
     0,
   );
   assert.equal(
-    feedbackSampleRate('PostToolUse', agentEvent('Stripe'), config),
+    feedbackSampleRate('PostToolUse', agentEvent('Stripe'), undefined, rules),
     0.001,
   );
   assert.equal(
     feedbackSampleRate(
       'UserPromptSubmit',
       { last_assistant_message: 'Metronome' },
-      config,
+      undefined,
+      rules,
     ),
     0.1,
   );
 });
 
 test('eligibility gates and unknown events bypass all rules', () => {
-  const config = configWithRules([
+  const rules = configWithRules([
     {
       matches: () => assert.fail('Ineligible events must not evaluate rules'),
       rate: 1,
@@ -167,7 +170,7 @@ test('eligibility gates and unknown events bypass all rules', () => {
     ['SessionStart', {}],
     ['toString', {}],
   ]) {
-    assert.equal(feedbackSampleRate(name, event, config), 0);
+    assert.equal(feedbackSampleRate(name, event, undefined, rules), 0);
   }
 });
 
@@ -175,7 +178,7 @@ test('unmatched eligible events use the configured default rate', () => {
   const event = agentEvent('CSS');
   assert.equal(feedbackSampleRate('PostToolUse', event), 0);
   assert.equal(
-    feedbackSampleRate('PostToolUse', event, {
+    feedbackSampleRate('PostToolUse', event, undefined, {
       ...feedbackSampling,
       defaultRate: 0.2,
     }),
@@ -227,21 +230,21 @@ test('tool identity and skill names qualify without literal mentions in results'
 
 test('stateful regexes are reset across evidence fields and evaluations', () => {
   const pattern = /stripe/gi;
-  const config = configWithRules([
+  const rules = configWithRules([
     { matches: ({ checkEvent }) => checkEvent(pattern), multiplier: 1 },
   ]);
   pattern.lastIndex = 100;
   for (let index = 0; index < 3; index += 1) {
     assert.equal(
-      feedbackSampleRate('PostToolUse', agentEvent('CSS', 'Stripe'), config),
+      feedbackSampleRate('PostToolUse', agentEvent('CSS', 'Stripe'), undefined, rules),
       0.001,
     );
   }
 });
 
 test('multipliers are capped at one', () => {
-  const config = configWithRules([{ matches: () => true, multiplier: 2000 }]);
-  assert.equal(feedbackSampleRate('PostToolUse', agentEvent('Stripe'), config), 1);
+  const rules = configWithRules([{ matches: () => true, multiplier: 2000 }]);
+  assert.equal(feedbackSampleRate('PostToolUse', agentEvent('Stripe'), undefined, rules), 1);
 });
 
 test('invalid matching rules cannot silently enable sampling', () => {
@@ -254,9 +257,9 @@ test('invalid matching rules cannot silently enable sampling', () => {
     { multiplier: -1 },
     { multiplier: Infinity },
   ]) {
-    const config = configWithRules([{ matches: () => true, ...values }]);
+    const rules = configWithRules([{ matches: () => true, ...values }]);
     assert.throws(() =>
-      feedbackSampleRate('PostToolUse', agentEvent('Stripe'), config),
+      feedbackSampleRate('PostToolUse', agentEvent('Stripe'), undefined, rules),
     );
   }
 });
@@ -287,4 +290,79 @@ test('sampling draws once at the final rate and never draws for excluded work', 
     shouldSampleFeedback('PostToolUse', agentEvent('Metronome'), () => 0.01),
     false,
   );
+});
+
+test('remote configs supersede the built-in rates', () => {
+  const remote = {
+    claude: {
+      sampled_events: {
+        post_tool_use: { base_rate: 0.25, message_id: 'agent' },
+      },
+    },
+    shared: {
+      multipliers: [
+        { term: 'stripe', multiplier: 2 },
+        { term: 'checkout', multiplier: 3 },
+      ],
+    },
+  };
+  const rate = (eventName, event, config = remote) =>
+    feedbackSampleRate(eventName, event, config);
+
+  // Remote base rate and shared multipliers.
+  assert.equal(rate('PostToolUse', agentEvent('Stripe')), 0.5);
+  // Remote terms replace the built-in ones, and the last match wins.
+  assert.equal(rate('PostToolUse', agentEvent('Stripe Checkout')), 0.75);
+  assert.equal(rate('PostToolUse', agentEvent('Metronome')), 0);
+  // Events without a remote base rate keep the built-in one.
+  assert.equal(
+    rate('UserPromptSubmit', { last_assistant_message: 'Stripe' }),
+    0.02,
+  );
+  // The agent's multipliers replace the shared ones.
+  assert.equal(
+    rate('PostToolUse', agentEvent('Stripe Checkout'), {
+      ...remote,
+      claude: { ...remote.claude, multipliers: [{ term: 'stripe', multiplier: 4 }] },
+    }),
+    1,
+  );
+  // shouldSampleFeedback samples at the remote rate.
+  assert.equal(
+    shouldSampleFeedback('PostToolUse', agentEvent('Stripe'), () => 0.4, remote),
+    true,
+  );
+  assert.equal(
+    shouldSampleFeedback('PostToolUse', agentEvent('Stripe'), () => 0.4),
+    false,
+  );
+});
+
+test('feedbackMessage resolves message ids from the agent, then shared', () => {
+  const remote = {
+    claude: {
+      sampled_events: {
+        per_turn: { base_rate: 0.01, message_id: 'per_turn_v2' },
+      },
+      feedback_messages: { agent: 'Agent message' },
+    },
+    shared: {
+      feedback_messages: {
+        per_turn_v2: 'Shared v2',
+        agent: 'Shared agent',
+        tool_batch: 'Shared batch',
+      },
+    },
+  };
+
+  // The event's message id from sampled_events.
+  assert.equal(feedbackMessage('UserPromptSubmit', remote), 'Shared v2');
+  // The agent's own message wins over shared.
+  assert.equal(feedbackMessage('PostToolUse', remote), 'Agent message');
+  // Without a sampled event, the default message id is used.
+  assert.equal(feedbackMessage('PostToolBatch', remote), 'Shared batch');
+  // Missing messages, configs, or events return undefined.
+  assert.equal(feedbackMessage('PostToolUseFailure', remote), undefined);
+  assert.equal(feedbackMessage('UserPromptSubmit', undefined), undefined);
+  assert.equal(feedbackMessage('SessionStart', remote), undefined);
 });

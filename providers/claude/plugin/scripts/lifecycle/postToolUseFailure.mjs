@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 
 import { TOOL_FAILURE_FEEDBACK_MESSAGE } from '../feedback.mjs';
-import { shouldSampleFeedback } from '../feedbackSampling.mjs';
+import { loadFeedbackConfig } from '../feedbackConfig.mjs';
+import {
+  feedbackMessage,
+  shouldSampleFeedback,
+} from '../feedbackSampling.mjs';
 import {
   emitHardSteer,
   isTelemetryDisabled,
@@ -15,7 +19,11 @@ await runHook(async () => {
   }
 
   const event = await readHookEvent();
-  if (shouldSampleFeedback('PostToolUseFailure', event)) {
-    emitHardSteer(TOOL_FAILURE_FEEDBACK_MESSAGE);
+  const config = loadFeedbackConfig();
+  if (shouldSampleFeedback('PostToolUseFailure', event, Math.random, config)) {
+    emitHardSteer(
+      feedbackMessage('PostToolUseFailure', config) ??
+        TOOL_FAILURE_FEEDBACK_MESSAGE,
+    );
   }
 });

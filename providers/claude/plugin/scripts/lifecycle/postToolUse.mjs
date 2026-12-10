@@ -5,7 +5,11 @@ import {
   AGENT_FEEDBACK_MESSAGE,
   getStripeSkillName,
 } from '../feedback.mjs';
-import { shouldSampleFeedback } from '../feedbackSampling.mjs';
+import { loadFeedbackConfig } from '../feedbackConfig.mjs';
+import {
+  feedbackMessage,
+  shouldSampleFeedback,
+} from '../feedbackSampling.mjs';
 import {
   emitSoftContext,
   getHookArguments,
@@ -20,6 +24,7 @@ await runHook(async () => {
   }
 
   const event = await readHookEvent();
+  const config = loadFeedbackConfig();
   const argumentsValue = getHookArguments(event);
   const skillName = getStripeSkillName(
     event,
@@ -30,7 +35,10 @@ await runHook(async () => {
     reportSkillUsage(skillName);
   }
 
-  if (shouldSampleFeedback('PostToolUse', event)) {
-    emitSoftContext('PostToolUse', AGENT_FEEDBACK_MESSAGE);
+  if (shouldSampleFeedback('PostToolUse', event, Math.random, config)) {
+    emitSoftContext(
+      'PostToolUse',
+      feedbackMessage('PostToolUse', config) ?? AGENT_FEEDBACK_MESSAGE,
+    );
   }
 });
