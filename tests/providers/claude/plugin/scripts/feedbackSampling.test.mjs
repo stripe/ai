@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   feedbackSampling,
@@ -17,6 +20,50 @@ function agentEvent(prompt, content = '') {
   };
 }
 
+// A transcript whose last turn contains real Stripe activity, so the
+// UserPromptSubmit eligibility gate passes: an MCP tool call for Stripe,
+// a Metronome Skill call for Metronome.
+function stripeActivityTranscript(t, term) {
+  const directory = mkdtempSync(join(tmpdir(), 'stripe-feedback-'));
+  const transcriptPath = join(directory, 'transcript.jsonl');
+  const toolUse =
+    term === 'Metronome'
+      ? {
+          type: 'tool_use',
+          name: 'Skill',
+          input: { skill: 'metronome-rate-cards' },
+        }
+      : {
+          type: 'tool_use',
+          name: 'mcp__stripe__search_stripe_documentation',
+          input: { query: term },
+        };
+  const entries = [
+    {
+      type: 'user',
+      message: { role: 'user', content: `Help with ${term}` },
+    },
+    {
+      type: 'assistant',
+      message: { role: 'assistant', content: [toolUse] },
+    },
+    {
+      type: 'assistant',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Done.' }],
+      },
+    },
+  ];
+  writeFileSync(
+    transcriptPath,
+    `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`,
+    'utf8',
+  );
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return transcriptPath;
+}
+
 function configWithRules(sampleRules, eventOverrides = {}) {
   return {
     ...feedbackSampling,
@@ -31,7 +78,7 @@ function configWithRules(sampleRules, eventOverrides = {}) {
   };
 }
 
-test('shared product multipliers apply to each event base rate', () => {
+test('shared product multipliers apply to each event base rate', (t) => {
   for (const [term, multiplier] of [
     ['Stripe', 1],
     ['Metronome', 10],
@@ -41,7 +88,10 @@ test('shared product multipliers apply to each event base rate', () => {
       0.001 * multiplier,
     );
     assert.equal(
-      feedbackSampleRate('UserPromptSubmit', { last_assistant_message: term }),
+      feedbackSampleRate('UserPromptSubmit', {
+        transcript_path: stripeActivityTranscript(t, term),
+        last_assistant_message: term,
+      }),
       0.01 * multiplier,
     );
     const call = {
@@ -106,7 +156,7 @@ test('a later multiplier can override an exact rate', () => {
   );
 });
 
-test('event-specific rules run after shared rules and can disable sampling', () => {
+test('event-specific rules run after shared rules and can disable sampling', (t) => {
   const config = configWithRules(feedbackSampling.sampleRules, {
     sampleRules: [
       { matches: ({ checkEvent }) => checkEvent(/metronome/i), rate: 0.25 },
@@ -131,7 +181,10 @@ test('event-specific rules run after shared rules and can disable sampling', () 
   assert.equal(
     feedbackSampleRate(
       'UserPromptSubmit',
-      { last_assistant_message: 'Metronome' },
+      {
+        transcript_path: stripeActivityTranscript(t, 'Metronome'),
+        last_assistant_message: 'Metronome',
+      },
       config,
     ),
     0.1,
