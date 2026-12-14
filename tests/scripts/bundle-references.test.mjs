@@ -88,3 +88,26 @@ test("rejects a reference that would overwrite an authored file", async () => {
     /Reference path collision at references\/projects\/mcp.md/
   );
 });
+
+test("preserves each link's fragment and surrounding punctuation when sharing a snapshot", async () => {
+  const url = "https://docs.stripe.com/projects/mcp.md";
+  const source = new Map([
+    ["SKILL.md", `See [setup](${url}#setup), or **${url}#tools**.`],
+    ["references/setup.md", `Read <${url}#usage>.`],
+  ]);
+  const fetched = [];
+  const bundled = await bundleReferences(source, {
+    preamble,
+    fetch: (url) => {
+      fetched.push(url);
+      return { url, text: `# Documentation\n\nSee ${url}#more.\n` };
+    },
+  });
+  assert.deepEqual(fetched, [url]);
+  assert.equal(
+    bundled.get("SKILL.md"),
+    "See [setup](references/projects/mcp.md#setup), or **references/projects/mcp.md#tools**."
+  );
+  assert.equal(bundled.get("references/setup.md"), "Read <projects/mcp.md#usage>.");
+  assert.ok(bundled.get("references/projects/mcp.md").endsWith(`See ${url}#more.\n`));
+});

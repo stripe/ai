@@ -1,6 +1,7 @@
 import path from "node:path";
 import { DOCUMENT_HOSTS, fetchResource } from "./fetch.js";
 
+// Stop at whitespace, HTML/Markdown delimiters, quotes, or code backticks.
 const URL_PATTERN = /https:\/\/[^\s<>"'`*]+/g;
 
 export const isAuthoredMarkdown = (file) =>
@@ -8,14 +9,11 @@ export const isAuthoredMarkdown = (file) =>
   (file.startsWith("references/") && file.endsWith(".md"));
 
 function documentTarget(value) {
-  if (!URL.canParse(value)) return;
   const url = new URL(value);
   if (!DOCUMENT_HOSTS.has(url.host)) return;
-  if (/[()]/.test(value))
-    throw new Error(
-      `Documentation URLs must percent-encode parentheses: ${value}`,
-    );
-  let pathname = url.pathname.replace(/\/$/, "") || "/index";
+  let pathname = url.pathname.endsWith("/")
+    ? url.pathname.slice(0, -1) || "/index"
+    : url.pathname;
   if (path.posix.extname(pathname) && !pathname.endsWith(".md")) return;
   if (!pathname.endsWith(".md")) pathname += ".md";
   const file = path.posix.join("references", decodeURIComponent(pathname));
@@ -27,15 +25,25 @@ function documentTarget(value) {
   return { url: url.href, file, fragment };
 }
 
-function replaceReferences(markdown, rewrite) {
+function splitFrontmatter(markdown) {
+  // Preserve the opening YAML block; only scan the Markdown body for links.
   const frontmatter =
     markdown.match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/)?.[0] || "";
-  const body = markdown.slice(frontmatter.length);
+  return { frontmatter, body: markdown.slice(frontmatter.length) };
+}
+
+function stripUrlPunctuation(value) {
+  // A prose URL may end in punctuation or a Markdown link's closing parenthesis.
+  return value.replace(/[.,;:!?)]+$/, "");
+}
+
+function replaceReferences(markdown, rewrite) {
+  const { frontmatter, body } = splitFrontmatter(markdown);
   return (
     frontmatter +
     body.replace(URL_PATTERN, (match, offset) => {
       if (body.slice(offset - 5, offset) === "curl ") return match;
-      const value = match.replace(/[.,;:!?)]+$/, "");
+      const value = stripUrlPunctuation(match);
       const target = documentTarget(value);
       if (!target) return match;
       const replacement = rewrite(target);
@@ -46,18 +54,17 @@ function replaceReferences(markdown, rewrite) {
   );
 }
 
-export async function bundleReferences(
-  files,
-  { preamble, fetch = fetchResource },
-) {
-  const authored = [...files].filter(([file]) => isAuthoredMarkdown(file));
+function collectReferenceTargets(authored) {
   const targets = new Map();
   for (const [, content] of authored) {
     replaceReferences(content, (target) => {
       targets.set(target.url, target);
     });
   }
+  return targets;
+}
 
+function assignQueryVariantPaths(targets) {
   // Assign names after scanning every authored file, so later query variants
   // also rename references discovered in earlier files.
   const variants = new Map();
@@ -78,7 +85,9 @@ export async function bundleReferences(
       target.file = `${target.file.slice(0, -3)}-with-${suffix}.md`;
     }
   }
+}
 
+function assertUniqueReferencePaths(files, targets) {
   const occupied = new Map(
     [...files.keys()].map((file) => [file, "authored skill file"]),
   );
@@ -92,27 +101,37 @@ export async function bundleReferences(
     }
     occupied.set(target.file, target.url);
   }
+}
+
+function relativeReferenceLink(fromFile, toFile, fragment) {
+  const relative = path.posix.relative(path.posix.dirname(fromFile), toFile);
+  const link = relative
+    .split("/")
+    .map((part) =>
+      encodeURIComponent(part)
+        .replaceAll("(", "%28")
+        .replaceAll(")", "%29"),
+    )
+    .join("/");
+  return link + fragment;
+}
+
+export async function bundleReferences(
+  files,
+  { preamble, fetch = fetchResource },
+) {
+  const authored = [...files].filter(([file]) => isAuthoredMarkdown(file));
+  const targets = collectReferenceTargets(authored);
+  assignQueryVariantPaths(targets);
+  assertUniqueReferencePaths(files, targets);
 
   const bundled = new Map(files);
   for (const [file, content] of authored) {
     bundled.set(
       file,
-      replaceReferences(content, (target) => {
-        const destination = targets.get(target.url).file;
-        const relative = path.posix.relative(
-          path.posix.dirname(file),
-          destination,
-        );
-        const link = relative
-          .split("/")
-          .map((part) =>
-            encodeURIComponent(part)
-              .replaceAll("(", "%28")
-              .replaceAll(")", "%29"),
-          )
-          .join("/");
-        return link + target.fragment;
-      }),
+      replaceReferences(content, (target) =>
+        relativeReferenceLink(file, targets.get(target.url).file, target.fragment),
+      ),
     );
   }
   for (const { file, url } of targets.values()) {

@@ -84,7 +84,7 @@ const getGitSkillChanges = (dir = SKILLS_DIR) => {
       cwd: REPO_ROOT,
       encoding: "utf8",
     });
-    const lines = output.trim().split("\n").filter(Boolean);
+    const lines = output.split("\n").filter(Boolean);
     // porcelain format: "XY path" where X=index, Y=worktree; "??" = untracked
     const added = lines.some((l) => l.startsWith("??"));
     const deleted = lines.some((l) => l[1] === "D");
@@ -143,28 +143,20 @@ const run = async ({ fetch = fetchResource, bundleReferencesFor } = {}) => {
     bundleReferencesFor,
   });
 
-  const { added, deleted, modified } = getGitSkillChanges();
-  if (added || deleted || modified) {
+  const { added, deleted } = getGitSkillChanges();
+  for (const dir of PLUGIN_SKILLS_DIRS) {
+    if (!Object.values(getGitSkillChanges(dir)).some(Boolean)) continue;
+    // Only canonical skill additions/removals warrant a minor bump;
+    // bundled reference additions/removals are patch changes.
     const bumpType = added || deleted ? "minor" : "patch";
-    console.log(`Skills changed (type: ${bumpType}), bumping plugin versions`);
-    for (const versionFile of VERSION_FILES) {
+    const provider = path.relative(REPO_ROOT, dir).split(path.sep)[1];
+    const versionFiles = VERSION_FILES.filter((file) =>
+      file.split(path.sep).some((part) =>
+        part === provider || part === `.${provider}-plugin`,
+      ),
+    );
+    for (const versionFile of versionFiles) {
       await updateVersionFile(versionFile, bumpType, skills);
-    }
-  } else {
-    const changedProviders = PLUGIN_SKILLS_DIRS.filter((dir) =>
-      Object.values(getGitSkillChanges(dir)).some(Boolean),
-    ).map((dir) => path.relative(REPO_ROOT, dir).split(path.sep)[1]);
-    for (const versionFile of VERSION_FILES) {
-      if (changedProviders.some((provider) =>
-        versionFile.split(path.sep).some((part) =>
-          part === provider || part === `.${provider}-plugin`,
-        ),
-      )) {
-        await updateVersionFile(versionFile, "patch", skills);
-      }
-    }
-    if (!changedProviders.length) {
-      console.log("No skill changes detected, skipping version bump");
     }
   }
 };
