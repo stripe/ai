@@ -124,15 +124,15 @@ res.json({ clientSecret: paymentIntent.client_secret });
 
 #### Alternative: Specify transfer amount instead of fee
 
-```javascript
-const paymentIntent = await stripe.paymentIntents.create({
-  amount: 10000, // $100.00
-  currency: 'usd',
-  transfer_data: {
-    destination: 'acct_connected_account_id',
-    amount: 8500, // $85.00 goes to connected account (platform keeps $15)
-  },
-});
+```curl
+# amount: $100.00
+# transfer_data[amount]: $85.00 goes to connected account (platform keeps $15)
+curl https://api.stripe.com/v1/payment_intents \
+  -u "<<YOUR_SECRET_KEY>>:" \
+  -d amount=10000 \
+  -d currency=usd \
+  -d "transfer_data[destination]=acct_connected_account_id" \
+  -d "transfer_data[amount]=8500"
 ```
 
 #### Frontend (standard Stripe.js)
@@ -270,19 +270,25 @@ Customer pays $250
 
 #### Refunds
 
-```javascript
-// Refund the charge
-const refund = await stripe.refunds.create({
-  charge: 'ch_xxx',
-});
+```curl
+# Refund the charge
+curl https://api.stripe.com/v1/refunds \
+  -u "<<YOUR_SECRET_KEY>>:" \
+  -d charge=ch_xxx
+```
 
-// Manually reverse transfers
-await stripe.transfers.createReversal('tr_seller_a', {
-  amount: 8000,
-});
-await stripe.transfers.createReversal('tr_seller_b', {
-  amount: 12000,
-});
+```curl
+# Manually reverse the transfer to seller A
+curl https://api.stripe.com/v1/transfers/tr_seller_a/reversals \
+  -u "<<YOUR_SECRET_KEY>>:" \
+  -d amount=8000
+```
+
+```curl
+# Manually reverse the transfer to seller B
+curl https://api.stripe.com/v1/transfers/tr_seller_b/reversals \
+  -u "<<YOUR_SECRET_KEY>>:" \
+  -d amount=12000
 ```
 
 #### When to use

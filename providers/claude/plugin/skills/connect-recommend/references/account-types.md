@@ -74,81 +74,107 @@ Create a connected account using Accounts v2:
 
 **Marketplace connected account (destination charges or separate charges and transfers):**
 
-```javascript
-const account = await stripe.v2.core.accounts.create({
-  contact_email: 'seller@example.com',
-  display_name: 'Seller Name',
-  dashboard: 'express',
-  identity: { country: 'us', entity_type: 'individual' },
-  configuration: {
-    recipient: {
-      capabilities: {
-        stripe_balance: { stripe_transfers: { requested: true } },
-      },
+```curl
+curl -X POST https://api.stripe.com/v2/core/accounts \
+  -H "Authorization: Bearer <<YOUR_SECRET_KEY>>" \
+  -H "Stripe-Version: 2026-11-18.preview" \
+  --json '{
+    "contact_email": "seller@example.com",
+    "display_name": "Seller Name",
+    "dashboard": "express",
+    "identity": {
+        "country": "us",
+        "entity_type": "individual"
     },
-  },
-  defaults: {
-    currency: 'usd',
-    responsibilities: {
-      fees_collector: 'application',
-      losses_collector: 'application',
+    "configuration": {
+        "recipient": {
+            "capabilities": {
+                "stripe_balance": {
+                    "stripe_transfers": {
+                        "requested": true
+                    }
+                }
+            }
+        }
     },
-  },
-});
+    "defaults": {
+        "currency": "usd",
+        "responsibilities": {
+            "fees_collector": "application",
+            "losses_collector": "application"
+        }
+    }
+  }'
 ```
 
 **Self-serve SaaS connected account (direct charges, Stripe-managed pricing):**
 
 Express with Stripe-managed negative balance liability is generally available with either Stripe-managed or platform-managed pricing. Use a Stripe SDK and API version that support these configurations, such as `2026-11-18.endive`, which [introduced GA support](https://docs.stripe.com/changelog/endive/2026-11-18/express-accounts-v2-stripe-owned-pricing-negative-balance-liability.md). A preview API version isn’t required. If the integration uses an older pinned API version, verify support and upgrade before using these configurations.
 
-```javascript
-const account = await stripe.v2.core.accounts.create({
-  contact_email: 'merchant@example.com',
-  display_name: 'Merchant Name',
-  dashboard: 'express',
-  identity: { country: 'us', entity_type: 'individual' },
-  configuration: {
-    merchant: {
-      capabilities: {
-        card_payments: { requested: true },
-      },
+```curl
+curl -X POST https://api.stripe.com/v2/core/accounts \
+  -H "Authorization: Bearer <<YOUR_SECRET_KEY>>" \
+  -H "Stripe-Version: 2026-11-18.endive" \
+  --json '{
+    "contact_email": "merchant@example.com",
+    "display_name": "Merchant Name",
+    "dashboard": "express",
+    "identity": {
+        "country": "us",
+        "entity_type": "individual"
     },
-  },
-  defaults: {
-    currency: 'usd',
-    responsibilities: {
-      fees_collector: 'stripe',
-      losses_collector: 'stripe',
+    "configuration": {
+        "merchant": {
+            "capabilities": {
+                "card_payments": {
+                    "requested": true
+                }
+            }
+        }
     },
-  },
-});
+    "defaults": {
+        "currency": "usd",
+        "responsibilities": {
+            "fees_collector": "stripe",
+            "losses_collector": "stripe"
+        }
+    }
+  }'
 ```
 
 This Stripe-managed-pricing configuration (Express dashboard + Stripe-managed pricing + Stripe-managed negative balance liability, with direct charges) is the low-operations default for self-serve SaaS platforms. For a self-serve SaaS platform that wants pricing control instead, use the platform-managed-pricing variant: same `dashboard: 'express'` and `losses_collector: 'stripe'`, but set `fees_collector: 'application'` and configure pricing with the [Platform Pricing Tool](https://dashboard.stripe.com/settings/connect/platform_pricing).
 
 **SaaS connected account for established merchants needing independent Stripe operations (direct charges, full dashboard):**
 
-```javascript
-const account = await stripe.v2.core.accounts.create({
-  contact_email: 'merchant@example.com',
-  display_name: 'Merchant Name',
-  dashboard: 'full',
-  identity: { country: 'us', entity_type: 'individual' },
-  configuration: {
-    merchant: {
-      capabilities: {
-        card_payments: { requested: true },
-      },
+```curl
+curl -X POST https://api.stripe.com/v2/core/accounts \
+  -H "Authorization: Bearer <<YOUR_SECRET_KEY>>" \
+  -H "Stripe-Version: 2026-11-18.preview" \
+  --json '{
+    "contact_email": "merchant@example.com",
+    "display_name": "Merchant Name",
+    "dashboard": "full",
+    "identity": {
+        "country": "us",
+        "entity_type": "individual"
     },
-  },
-  defaults: {
-    currency: 'usd',
-    responsibilities: {
-      fees_collector: 'stripe',
-      losses_collector: 'stripe',
+    "configuration": {
+        "merchant": {
+            "capabilities": {
+                "card_payments": {
+                    "requested": true
+                }
+            }
+        }
     },
-  },
-});
+    "defaults": {
+        "currency": "usd",
+        "responsibilities": {
+            "fees_collector": "stripe",
+            "losses_collector": "stripe"
+        }
+    }
+  }'
 ```
 
 Key points about this API:

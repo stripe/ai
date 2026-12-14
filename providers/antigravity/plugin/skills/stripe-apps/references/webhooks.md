@@ -59,7 +59,7 @@ stripe listen --all-snapshot --forward-connect-to localhost:<PORT>/webhook
 stripe trigger payment_intent.succeeded
 
 # Public app (simulates connected account event):
-stripe trigger --stripe-account payment_intent.succeeded
+stripe trigger payment_intent.succeeded --stripe-account <CONNECTED_ACCOUNT_ID>
 ```
 
 ## Verifying webhook signatures

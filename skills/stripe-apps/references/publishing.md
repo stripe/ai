@@ -114,7 +114,7 @@ Your app has been uploaded to version 0.0.1.
 | `Invalid manifest` / validation failed | Missing required fields or malformed YAML | Check indentation; ensure `id:`, `version:`, `name:` are present |
 | `Build failed` / TypeScript errors | UI component has type/import errors | Run `pnpm build` locally first to see the exact error |
 | `Version already exists` | Already uploaded this version number | Bump `version` in stripe-app.yaml (for example, 0.0.1 → 0.0.2) |
-| `Permission denied` / `Not authenticated` | CLI not logged in or wrong account | Run `stripe login` and verify with `stripe config --list` |
+| `Permission denied` / `Not authenticated` | CLI not logged in or wrong account | Run `stripe login` and verify with `stripe whoami --format json` |
 | `connect-src` / CSP error | App calls a URL not declared in content_security_policy | Add the URL to `content_security_policy.connect-src` in stripe-app.yaml |
 | `extensions field required` | Missing `extensions: []` in stripe-app.yaml | Add `extensions: []` even if you have no backend extensions |
 | `Component not found` | Viewport references a component name that doesn’t match your export | Ensure `component:` in stripe-app.yaml matches your default export name |
@@ -125,7 +125,6 @@ Your app has been uploaded to version 0.0.1.
 2. Run `pnpm build` to check for TypeScript/build errors locally
 3. Validate your stripe-app.yaml has all required fields (id, version, name, declarations)
 4. Check that file paths match (ui/src/views/App.tsx, not a renamed file)
-5. If still stuck: `stripe apps upload --verbose` for detailed output
 
 ## Sandboxes for app development
 

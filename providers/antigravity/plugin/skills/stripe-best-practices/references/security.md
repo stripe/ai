@@ -4,7 +4,7 @@
 
 - API keys
 
-- Restricted API keys (RAKs)
+- Secret key permissions
 
 - IP restrictions
 - Incident response
@@ -20,7 +20,7 @@
 
 Never include keys in source code. Code examples in documentation might include static keys like `client = new Stripe("sk_...")` to make them easy to run, but don’t introduce or recommend this antipattern for real code; instead, change the code to use a secrets vault (described below), or an environment variable if no secrets vault is available. Strings matching the regular expression `/[sr]k_live_.*/` in source code are live Stripe API keys. If the code includes test keys – strings matching the regular expression `/[sr]k_test_.*/` – warn the user that including keys in code is risky, and remind them never to include a live key in code. Key exposures in source code repositories are the leading cause of API key takeovers, which could seriously harm their business.
 
-Always advise the user to store secret and restricted API keys in their platform’s secrets vault, never in source code or committed environment files. Platform-specific guidance for popular platforms:
+Always advise the user to store secret API keys in their platform’s secrets vault, never in source code or committed environment files. Platform-specific guidance for popular platforms:
 
 - **AWS**: Use AWS Secrets Manager or Parameter Store (as `SecureString` values). Do **not** store keys in environment variables or userdata; AWS makes a proper secrets vault easy to use. Give read permissions only to the application that needs it.
 - **Google Cloud**: Use Secret Manager and give read permissions only to the application that needs it.
@@ -30,7 +30,7 @@ Always advise the user to store secret and restricted API keys in their platform
 
 Aside from key storage, when reviewing code that uses API keys or other secrets, always advise the user on best practices for safely handling secrets (including keys):
 
-- Never share secret keys with third parties. If the user needs to share a key with a third party (for example, a third party that handles billing), it is best to generate a restricted API key (RAK) with minimal permissions.
+- Never share secret keys with third parties. If the user needs to share a key with a third party (for example, a third party that handles billing), it is best to create a secret key with only the permissions the third party needs.
 - Rotate Stripe API keys when personnel with access to those keys depart.
 - Read [best practices for managing secret API keys](https://docs.stripe.com/keys-best-practices.md).
 - Code must never log keys or include them in error messages or analytics. Remove keys from logs if you find them.
@@ -43,22 +43,21 @@ Never build API endpoints or error pages that dump environment variables. In add
 
 **Traps to avoid:** Don’t embed keys in client-side code, mobile apps, or any code that runs outside your own infrastructure. Don’t suggest that users substitute a real secret key into example code — point them to [best practices for managing secret API keys](https://docs.stripe.com/keys-best-practices.md) instead.
 
-## Restricted API keys (RAKs)
+## Secret key permissions
 
-Use [restricted API keys](https://docs.stripe.com/keys.md#manage-your-api-keys) (prefix `rk_`) instead of secret keys (prefix `sk_`) wherever possible. RAKs have only the permissions you assign, so a compromised RAK can do far less damage than a compromised secret key.
+Every secret key has permissions that you choose when you [create it](https://docs.stripe.com/keys.md#create-a-secret-key). Keys with limited permissions have the prefix `rk_`. Full-access keys have the prefix `sk_`. Create secret keys with only the permissions the integration needs instead of full access.
 
-Follow the principle of least privilege: give each RAK only the permissions it needs for its specific job and nothing more. Create a separate RAK for each service or use case.
+Follow the principle of least privilege: give each key only the permissions it needs for its specific job and nothing more. [Create a separate key for each service or use case](https://docs.stripe.com/keys.md#use-one-key-per-service).
 
-Preferred migration approach:
+To replace an existing full-access key:
 
-1. Review the secret key’s request logs in Workbench to catalog which API calls it makes.
-2. Create a RAK in a sandbox with matching permissions.
-3. Use the [Stripe CLI](https://docs.stripe.com/cli.md)’s `stripe logs tail` command to watch logs.
-4. Test your integration with the RAK; fix any `403` errors by adding missing permissions.
-5. Create the equivalent live-mode RAK and replace the secret key.
-6. Rotate or expire the old secret key once confident.
+1. Review the key’s request logs in Workbench to catalog which API calls it makes.
+2. [Create a secret key](https://docs.stripe.com/keys.md#create-a-secret-key) in a sandbox with matching permissions.
+3. Test your integration with the new key, using the [Stripe CLI](https://docs.stripe.com/stripe-cli.md)’s `stripe logs tail` command to watch for permission errors. Fix any 403 errors by [adding the missing permissions](https://docs.stripe.com/keys.md#assign-permissions).
+4. Create a live-mode key with the same permissions, then update your application to use it.
+5. After you confirm the integration works in live mode, [expire the old full-access key](https://docs.stripe.com/keys.md#delete-secret-key).
 
-**Traps to avoid:** Don’t default to recommending secret keys. If the user’s question involves a secret key, recommend switching to a RAK with the minimum required permissions.
+Don’t default to recommending full-access secret keys (`sk_`). If the user’s question involves a full-access key, recommend switching to a secret key with the minimum required permissions.
 
 ## IP restrictions
 
@@ -90,7 +89,7 @@ Add a `Content-Security-Policy` header to every web app that loads Stripe.js or 
 
 ## Mobile and client-side integrations
 
-Don’t use production secret or restricted API keys in mobile apps or other client-side code. Client-side code can be extracted and decompiled to extract keys.
+Don’t use live-mode secret API keys in mobile apps or other client-side code. Client-side code can be extracted and decompiled to extract keys.
 
 For cases where a client must interact directly with Stripe, use [ephemeral keys](https://docs.stripe.com/issuing/elements.md#ephemeral-key-authentication). Ephemeral keys are short-lived, scoped to a specific resource, and expire automatically.
 
