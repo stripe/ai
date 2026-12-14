@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Test skill sync
+        run: node --test tests/scripts/*.test.mjs
+
       - name: Run sync script
         run: node scripts/sync.js
     

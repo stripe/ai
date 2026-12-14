@@ -42,7 +42,7 @@ Don’t mix workflows or switch midway through a task.
 
 Read the provisioning documentation for the MCP workflow:
 
-**https://docs.stripe.com/projects/mcp.md**
+**references/projects/mcp.md**
 
 The sections below are a quick reference for common pitfalls and points of confusion. Follow the linked documentation for complete workflows and requirements.
 
@@ -53,7 +53,7 @@ The sections below are a quick reference for common pitfalls and points of confu
 
 ### Onboarding
 
-- If Stripe MCP isn’t connected, recommend the Stripe plugin or connector. If the client doesn’t offer one, point to the [MCP setup instructions](https://docs.stripe.com/mcp.md).
+- If Stripe MCP isn’t connected, recommend the Stripe plugin or connector. If the client doesn’t offer one, point to the [MCP setup instructions](references/mcp.md).
 - If only sandbox is connected, ask the user to reauthorize Stripe MCP with the intended live account, then re-list connected accounts.
 - If `GetV2ProvisioningEligibility` returns `is_eligible: false` on that live account, send the user to `https://dashboard.stripe.com/b/<account ID>/projects/new?sign_in=mcp`. Explain that this enables provisioning on the account, not that it creates a project. Recheck the same account when they return. If the operation itself is unavailable, don’t assume the account is ineligible.
 
@@ -65,14 +65,14 @@ The sections below are a quick reference for common pitfalls and points of confu
 ### Domains
 
 - You can buy a domain through Stripe Provisioning, attach it to a production Vercel deployment, and point a provisioning-managed domain’s DNS at that site.
-- Provisioning supports attaching a domain to a Vercel site and configuring supported DNS without requiring the user to visit provider pages or make manual DNS changes. Follow the [custom-domain guide](https://docs.stripe.com/projects/mcp.md#custom-domain).
+- Provisioning supports attaching a domain to a Vercel site and configuring supported DNS without requiring the user to visit provider pages or make manual DNS changes. Follow the [custom-domain guide](references/projects/mcp.md#custom-domain).
 - After starting a DNS update, tell the user that the changes can take a few minutes to take effect. Keep them informed while waiting so they know the operation is still in progress.
 - For Squarespace, removing a domain cancels your subscription. You still own the domain for the remainder of the current period, but it won’t renew. After it expires, it stops working and eventually becomes available for registration again.
 
 ### Billing
 
 - **Set up or replace the card:** Use `PostV2ProvisioningPaymentMethodRequests` and send the returned Stripe-hosted link. Provisioning only supports a single card for billing: you can replace the configured card but not add a second one. After the user returns, read `GetV2ProvisioningPaymentProfile` to verify the change.
-- **Explain or change a limit:** A spend limit is a cap, not a charge. The default cap applies separately to each provider, not to their combined spend. A provider-specific cap overrides it. Changing a card doesn’t affect limits. Follow the [billing guide](https://docs.stripe.com/projects/mcp.md#payment-methods-and-spending-limits).
+- **Explain or change a limit:** A spend limit is a cap, not a charge. The default cap applies separately to each provider, not to their combined spend. A provider-specific cap overrides it. Changing a card doesn’t affect limits. Follow the [billing guide](references/projects/mcp.md#payment-methods-and-spending-limits).
 
 ## Provision through the Stripe CLI
 

@@ -1,22 +1,12 @@
 const fs = require("fs").promises;
 const path = require("path");
 const { execSync } = require("child_process");
+const { fetchResource } = require("./fetch.js");
 
 const BASE_URL = "https://docs.stripe.com/.well-known/skills";
 
-const fetchText = (url) => {
-  try {
-    return execSync(
-      `curl -sf --user-agent "github.com/stripe/ai/skills" "${url}"`,
-      { encoding: "utf8" },
-    );
-  } catch (err) {
-    throw new Error(`Failed to fetch ${url}: ${err.message}`);
-  }
-};
-
-const fetchManifest = () => {
-  const text = fetchText(`${BASE_URL}/index.json`);
+const fetchManifest = (fetch) => {
+  const { text } = fetch(`${BASE_URL}/index.json`);
   try {
     return JSON.parse(text);
   } catch (err) {
@@ -86,15 +76,15 @@ const updateVersionFile = async (filePath, bumpType, skills) => {
 };
 
 // Returns { added, deleted, modified } by inspecting git working-tree status
-// for the canonical skills directory after files have been written.
-const getGitSkillChanges = () => {
-  const skillsRel = path.relative(REPO_ROOT, SKILLS_DIR);
+// for a skills directory after files have been written.
+const getGitSkillChanges = (dir = SKILLS_DIR) => {
+  const skillsRel = path.relative(REPO_ROOT, dir);
   try {
     const output = execSync(`git status --porcelain -- "${skillsRel}"`, {
       cwd: REPO_ROOT,
       encoding: "utf8",
     });
-    const lines = output.trim().split("\n").filter(Boolean);
+    const lines = output.split("\n").filter(Boolean);
     // porcelain format: "XY path" where X=index, Y=worktree; "??" = untracked
     const added = lines.some((l) => l.startsWith("??"));
     const deleted = lines.some((l) => l[1] === "D");
@@ -105,8 +95,8 @@ const getGitSkillChanges = () => {
   }
 };
 
-const run = async () => {
-  const manifest = fetchManifest();
+const run = async ({ fetch = fetchResource, bundleReferencesFor } = {}) => {
+  const manifest = fetchManifest(fetch);
   const skills = manifest.skills;
   console.log(`Found ${skills.length} skills`);
 
@@ -124,7 +114,7 @@ const run = async () => {
       const url = `${BASE_URL}/${skill.name}/${file}`;
       let content;
       try {
-        content = fetchText(url);
+        content = fetch(url).text;
       } catch (err) {
         console.error(`  Error: ${err.message}`);
         errors++;
@@ -144,22 +134,41 @@ const run = async () => {
     throw new Error(`Sync completed with ${errors} error(s)`);
   }
 
-  const { added, deleted, modified } = getGitSkillChanges();
-  if (added || deleted || modified) {
+  const { syncBundledReferences } = await import("./sync-bundled-references.mjs");
+  await syncBundledReferences({
+    skills,
+    skillsDir: SKILLS_DIR,
+    pluginSkillsDirs: PLUGIN_SKILLS_DIRS,
+    fetch,
+    bundleReferencesFor,
+  });
+
+  const { added, deleted } = getGitSkillChanges();
+  for (const dir of PLUGIN_SKILLS_DIRS) {
+    if (!Object.values(getGitSkillChanges(dir)).some(Boolean)) continue;
+    // Only canonical skill additions/removals warrant a minor bump;
+    // bundled reference additions/removals are patch changes.
     const bumpType = added || deleted ? "minor" : "patch";
-    console.log(`Skills changed (type: ${bumpType}), bumping plugin versions`);
-    for (const versionFile of VERSION_FILES) {
+    const provider = path.relative(REPO_ROOT, dir).split(path.sep)[1];
+    const versionFiles = VERSION_FILES.filter((file) =>
+      file.split(path.sep).some((part) =>
+        part === provider || part === `.${provider}-plugin`,
+      ),
+    );
+    for (const versionFile of versionFiles) {
       await updateVersionFile(versionFile, bumpType, skills);
     }
-  } else {
-    console.log("No skill changes detected, skipping version bump");
   }
 };
 
-run().catch((err) => {
-  console.error(err.message);
-  console.error(
-    "Encountered an error while fetching skills, skills will not be updated. Try triggering the workflow manually.",
-  );
-  process.exit(1);
-});
+if (require.main === module) {
+  run().catch((err) => {
+    console.error(err.message);
+    console.error(
+      "Encountered an error while fetching skills, skills will not be updated. Try triggering the workflow manually.",
+    );
+    process.exit(1);
+  });
+}
+
+module.exports = { run };
