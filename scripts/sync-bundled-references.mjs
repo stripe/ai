@@ -7,7 +7,7 @@ const BUNDLE_REFERENCES_FOR = { "stripe-projects": ["claude"] };
 export async function syncBundledReferences({
   skills,
   skillsDir,
-  pluginSkillsDir,
+  pluginSkillsDirs,
   fetch,
   bundleReferencesFor = BUNDLE_REFERENCES_FOR,
 }) {
@@ -16,7 +16,10 @@ export async function syncBundledReferences({
     "utf8",
   );
   for (const [name, providers] of Object.entries(bundleReferencesFor)) {
-    if (!providers.includes("claude")) continue;
+    const destinations = pluginSkillsDirs.filter((dir) =>
+      providers.some((provider) => dir.split(path.sep).includes(provider)),
+    );
+    if (!destinations.length) continue;
     const skill = skills.find((skill) => skill.name === name);
     if (!skill) continue;
     const source = new Map();
@@ -29,9 +32,11 @@ export async function syncBundledReferences({
     const bundled = await bundleReferences(source, { preamble, fetch });
     for (const [file, content] of bundled) {
       if (source.get(file) === content) continue;
-      const destination = path.join(pluginSkillsDir, name, file);
-      await fs.mkdir(path.dirname(destination), { recursive: true });
-      await fs.writeFile(destination, content, "utf8");
+      for (const dir of destinations) {
+        const destination = path.join(dir, name, file);
+        await fs.mkdir(path.dirname(destination), { recursive: true });
+        await fs.writeFile(destination, content, "utf8");
+      }
     }
   }
 }

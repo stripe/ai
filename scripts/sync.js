@@ -28,9 +28,8 @@ const cleanDirectory = async (dir) => {
 const REPO_ROOT = path.join(__dirname, "..");
 
 const SKILLS_DIR = path.join(__dirname, "../skills");
-const CLAUDE_SKILLS_DIR = path.join(__dirname, "../providers/claude/plugin/skills");
 const PLUGIN_SKILLS_DIRS = [
-  CLAUDE_SKILLS_DIR,
+  path.join(__dirname, "../providers/claude/plugin/skills"),
   path.join(__dirname, "../providers/cursor/plugin/skills"),
   path.join(__dirname, "../providers/grok/plugin/skills"),
   path.join(__dirname, "../providers/agent-plugins/plugin/skills"),
@@ -39,12 +38,9 @@ const PLUGIN_SKILLS_DIRS = [
 ];
 const ALL_OUTPUT_DIRS = [SKILLS_DIR, ...PLUGIN_SKILLS_DIRS];
 
-const CLAUDE_VERSION_FILES = [
+const VERSION_FILES = [
   path.join(__dirname, "../.claude-plugin/marketplace.json"),
   path.join(__dirname, "../providers/claude/plugin/.claude-plugin/plugin.json"),
-];
-const VERSION_FILES = [
-  ...CLAUDE_VERSION_FILES,
   path.join(__dirname, "../.cursor-plugin/marketplace.json"),
   path.join(__dirname, "../providers/cursor/plugin/.cursor-plugin/plugin.json"),
   path.join(__dirname, "../.grok-plugin/marketplace.json"),
@@ -142,7 +138,7 @@ const run = async ({ fetch = fetchResource, bundleReferencesFor } = {}) => {
   await syncBundledReferences({
     skills,
     skillsDir: SKILLS_DIR,
-    pluginSkillsDir: CLAUDE_SKILLS_DIR,
+    pluginSkillsDirs: PLUGIN_SKILLS_DIRS,
     fetch,
     bundleReferencesFor,
   });
@@ -154,13 +150,22 @@ const run = async ({ fetch = fetchResource, bundleReferencesFor } = {}) => {
     for (const versionFile of VERSION_FILES) {
       await updateVersionFile(versionFile, bumpType, skills);
     }
-  } else if (Object.values(getGitSkillChanges(CLAUDE_SKILLS_DIR)).some(Boolean)) {
-    console.log("Bundled references changed, bumping Claude patch version");
-    for (const versionFile of CLAUDE_VERSION_FILES) {
-      await updateVersionFile(versionFile, "patch", skills);
-    }
   } else {
-    console.log("No skill changes detected, skipping version bump");
+    const changedProviders = PLUGIN_SKILLS_DIRS.filter((dir) =>
+      Object.values(getGitSkillChanges(dir)).some(Boolean),
+    ).map((dir) => path.relative(REPO_ROOT, dir).split(path.sep)[1]);
+    for (const versionFile of VERSION_FILES) {
+      if (changedProviders.some((provider) =>
+        versionFile.split(path.sep).some((part) =>
+          part === provider || part === `.${provider}-plugin`,
+        ),
+      )) {
+        await updateVersionFile(versionFile, "patch", skills);
+      }
+    }
+    if (!changedProviders.length) {
+      console.log("No skill changes detected, skipping version bump");
+    }
   }
 };
 

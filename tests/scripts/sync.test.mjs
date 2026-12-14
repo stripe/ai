@@ -32,7 +32,7 @@ const manifests = [
   geminiManifest,
 ];
 
-test("syncs an opted-in skill and versions its Claude reference refreshes", async (t) => {
+test("syncs opted-in providers and versions their reference refreshes independently", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "stripe-ai-sync-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   execFileSync("git", [
@@ -109,9 +109,10 @@ test("syncs an opted-in skill and versions its Claude reference refreshes", asyn
     );
   }
   const { run } = require(path.join(root, "scripts/sync.js"));
+  const providers = ["claude"];
   const refresh = (fetchDoc = fetchResource) =>
     run({
-      bundleReferencesFor: { [name]: ["claude"] },
+      bundleReferencesFor: { [name]: providers },
       fetch: (url) => {
         if (!url.startsWith(catalog)) return fetchDoc(url);
         const text = sources.get(url.slice(catalog.length));
@@ -185,6 +186,34 @@ test("syncs an opted-in skill and versions its Claude reference refreshes", asyn
   );
   commit();
 
+  // Opt another provider in through configuration alone.
+  providers.push("gemini");
+  const geminiSkill = `providers/gemini/plugin/skills/${name}`;
+  const geminiReference = `${geminiSkill}/references/projects/mcp.md`;
+  const beforeGemini = await versions();
+  await refresh();
+  assert.equal(await read(geminiReference), await read(reference));
+  assert.equal(
+    await read(`${geminiSkill}/SKILL.md`),
+    await read(`${claudeSkill}/SKILL.md`)
+  );
+  await assertVersions(beforeGemini, (file) => file === geminiManifest && "patch");
+  commit();
+
+  await refresh();
+  assert.equal(git("status", "--porcelain", "--", ...outputs), "");
+
+  await writeFile(path.join(root, geminiReference), stale);
+  commit();
+  const beforeGeminiDocs = await versions();
+  await refresh();
+  assert.equal(await read(geminiReference), await read(reference));
+  await assertVersions(
+    beforeGeminiDocs,
+    (file) => file === geminiManifest && "patch"
+  );
+  commit();
+
   const beforeSource = await versions();
   sources.set(
     `${name}/SKILL.md`,
@@ -203,5 +232,6 @@ test("syncs an opted-in skill and versions its Claude reference refreshes", asyn
 
   await refresh();
   await assert.rejects(read(reference), { code: "ENOENT" });
+  await assert.rejects(read(geminiReference), { code: "ENOENT" });
   await assertVersions(beforeSource, () => "patch");
 });
