@@ -186,7 +186,6 @@ test("syncs opted-in providers and versions their reference refreshes independen
   );
   commit();
 
-  // Opt another provider in through configuration alone.
   providers.push("gemini");
   const geminiSkill = `providers/gemini/plugin/skills/${name}`;
   const geminiReference = `${geminiSkill}/references/projects/mcp.md`;
