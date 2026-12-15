@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "stripe",
   "version": "8.5.8",
-  "description": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases or apply to incorporate with Stripe Atlas.",
+  "description": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases or incorporate with Stripe Atlas.",
   "author": {
     "name": "Stripe",
     "url": "https://stripe.com"
@@ -23,7 +23,7 @@
       "interface": {
         "displayName": "Stripe",
         "shortDescription": "Accept payments, grow revenue.",
-        "longDescription": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases or apply to incorporate with Stripe Atlas.",
+        "longDescription": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases or incorporate with Stripe Atlas.",
         "developerName": "Stripe",
         "category": "Finance",
         "websiteURL": "https://stripe.com",
