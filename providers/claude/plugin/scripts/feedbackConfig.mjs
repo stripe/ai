@@ -14,7 +14,7 @@ import { join } from 'node:path';
 export const FEEDBACK_CONFIG_FILE_NAME = 'feedback-config.json';
 
 // SessionStart refetches the config once the cached file is older than this.
-export const FEEDBACK_CONFIG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const FEEDBACK_CONFIG_MAX_AGE_MS = 15 * 60 * 1000;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
