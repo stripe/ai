@@ -2,7 +2,9 @@
 
 # Stripe AI
 
-This repository contains Stripe agent plugins and skills, and benchmarks for building AI-powered products and businesses on top of Stripe.
+This repository contains Stripe agent plugins and skills for building AI-powered products and businesses on top of Stripe.
+
+For benchmarks, see [Stripe Evals](https://stripe.dev/evals).
 
 The following packages are deprecated and will receive no further updates, including security fixes:
 
