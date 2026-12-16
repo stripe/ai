@@ -20,8 +20,8 @@ body:
       label: To Reproduce
       description: Steps to reproduce the behavior
       placeholder: |
-        1. Fetch a '...'
-        2. Update the '....'
+        1. Install the plugin in ...
+        2. Run ...
         3. See error
     validations:
       required: true
@@ -37,7 +37,6 @@ body:
     attributes:
       label: Code snippets
       description: If applicable, add code snippets to help explain your problem.
-      render: Python
     validations:
       required: false
   - type: input
@@ -48,25 +47,19 @@ body:
     validations:
       required: true
   - type: input
-    id: language-version
+    id: client
     attributes:
-      label: Language version
-      placeholder: Python 3.10.4
+      label: AI client and version
+      description: Include the client version if known.
+      placeholder: Claude Code, Cursor, or Gemini CLI
     validations:
-      required: true
+      required: false
   - type: input
-    id: lib-version
+    id: component
     attributes:
-      label: Library version
-      placeholder: stripe-python v2.73.0
-    validations:
-      required: true
-  - type: input
-    id: api-version
-    attributes:
-      label: API version
-      description: See [Versioning](https://stripe.com/docs/api/versioning) in the API Reference to find which version you're using
-      placeholder: "2020-08-27"
+      label: Affected component
+      description: Name the plugin, skill, or other component and include its version if known.
+      placeholder: Stripe plugin or stripe-best-practices skill
     validations:
       required: true
   - type: textarea
