@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "stripe",
-  "version": "8.5.9",
+  "version": "8.6.0",
   "description": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases. Incorporate your company with Stripe Atlas.",
   "author": {
     "name": "Stripe",

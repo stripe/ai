@@ -1,7 +1,7 @@
 {
   "name": "stripe",
   "displayName": "Stripe",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "description": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases. Incorporate your company with Stripe Atlas.",
   "author": {
     "name": "Stripe",

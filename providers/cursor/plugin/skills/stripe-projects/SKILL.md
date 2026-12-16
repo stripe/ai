@@ -54,7 +54,7 @@ The sections below are a quick reference for common pitfalls and points of confu
 ### Onboarding
 
 - If Stripe MCP isn’t connected, recommend the Stripe plugin or connector. If the client doesn’t offer one, point to the [MCP setup instructions](https://docs.stripe.com/mcp.md).
-- If only sandbox is connected, ask the user to reauthorize Stripe MCP with the intended live account, then re-list connected accounts.
+- If only sandbox is connected, ask the user to reauthorize Stripe MCP with their live account, then re-list connected accounts. If they can’t, or the list still shows only sandbox, send them to **https://dashboard.stripe.com/projects/new?sign\_in=mcp** to finish setup.
 - If `GetV2ProvisioningEligibility` returns `is_eligible: false` on that live account, send the user to `https://dashboard.stripe.com/b/<account ID>/projects/new?sign_in=mcp`. Explain that this enables provisioning on the account, not that it creates a project. Recheck the same account when they return. If the operation itself is unavailable, don’t assume the account is ineligible.
 
 ### Providers

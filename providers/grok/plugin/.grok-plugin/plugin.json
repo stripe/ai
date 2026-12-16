@@ -1,7 +1,7 @@
 {
   "name": "stripe",
   "description": "Accept payments and manage your business with Stripe. Build and debug integrations with help from the Docs. Set up hosting, domains, and databases. Incorporate your company with Stripe Atlas.",
-  "version": "0.14.9",
+  "version": "0.15.0",
   "author": {
     "name": "Stripe",
     "url": "https://stripe.com"
