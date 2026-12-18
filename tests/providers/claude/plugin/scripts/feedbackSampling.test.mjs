@@ -5,6 +5,10 @@ import {
   feedbackSampleRate,
   shouldSampleFeedback,
 } from '../../../../../providers/claude/plugin/scripts/feedbackSampling.mjs';
+import {
+  batchIncludesFailedStripeTool,
+  toolResponseLooksFailed,
+} from '../../../../../providers/claude/plugin/scripts/feedback.mjs';
 
 function agentEvent(prompt, content = '') {
   return {
@@ -259,6 +263,46 @@ test('invalid matching rules cannot silently enable sampling', () => {
       feedbackSampleRate('PostToolUse', agentEvent('Stripe'), config),
     );
   }
+});
+
+test('Exit code 0 is not treated as a failed tool result', () => {
+  for (const response of [
+    'Exit code 0',
+    'Exit code 00',
+    '  Exit code 0',
+    { content: [{ type: 'text', text: 'Exit code 0' }] },
+  ]) {
+    assert.equal(toolResponseLooksFailed(response), false);
+  }
+
+  for (const response of [
+    'Exit code 1',
+    'Exit code 2',
+    'Exit code 127',
+    'Exit code 0001',
+    'Exit code 10',
+    'error: failed',
+    'MCP error: failed',
+    'Tool use error: failed',
+    '<tool_use_error>failed</tool_use_error>',
+  ]) {
+    assert.equal(toolResponseLooksFailed(response), true);
+  }
+
+  const successfulCall = {
+    tool_name: 'mcp__stripe__search_stripe_documentation',
+    tool_input: { query: 'Stripe' },
+    tool_response: [{ type: 'text', text: 'Exit code 0' }],
+  };
+  const batch = { tool_calls: [successfulCall] };
+  assert.equal(batchIncludesFailedStripeTool(batch), false);
+  assert.equal(feedbackSampleRate('PostToolBatch', batch), 0.001);
+  assert.equal(
+    batchIncludesFailedStripeTool({
+      tool_calls: [{ ...successfulCall, tool_response: 'Exit code 1' }],
+    }),
+    true,
+  );
 });
 
 test('sampling draws once at the final rate and never draws for excluded work', () => {

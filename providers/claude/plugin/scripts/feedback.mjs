@@ -135,7 +135,7 @@ function batchToolCalls(event) {
     : [];
 }
 
-function toolResponseLooksFailed(response) {
+export function toolResponseLooksFailed(response) {
   if (Array.isArray(response)) {
     return response.some(toolResponseLooksFailed);
   }
@@ -149,7 +149,7 @@ function toolResponseLooksFailed(response) {
   }
   return (
     typeof response === 'string' &&
-    /^(?:error\b|exit code \d+\b|mcp error\b|tool use error\b|<tool_use_error>)/i.test(
+    /^(?:error\b|exit code (?!0+\b)\d+\b|mcp error\b|tool use error\b|<tool_use_error>)/i.test(
       response.trimStart(),
     )
   );
