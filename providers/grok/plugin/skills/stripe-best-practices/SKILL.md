@@ -25,13 +25,13 @@ Latest SDK versions:
 
 | Language | Latest version |
 | --- | --- |
-| Ruby | 21.1.0 |
-| Python | 17.1.0 |
-| Node.js | 23.2.0 |
-| PHP | 23.1.0 |
-| Java | 34.2.0 |
-| Go | 87.2.0 |
-| .NET | 53.2.0 |
+| Ruby | 22.0.0 |
+| Python | 17.2.0 |
+| Node.js | 23.4.0 |
+| PHP | 24.0.0 |
+| Java | 35.0.0 |
+| Go | 87.3.0 |
+| .NET | 53.3.0 |
 
 If you don’t have a Stripe account, you can use the CLI to generate a sandbox test account with no registration required. [Install the Stripe CLI](https://docs.stripe.com/cli/install) using the installation script for your operating system, then open a new terminal and run the command `stripe sandbox create --email <your-email>` (or `stripe sandbox create --from-git` to use the email in your git config), which creates test API keys for you. When you recommend this, explain that [a sandbox is a Stripe test environment](https://docs.stripe.com/sandboxes.md).
 
