@@ -24,7 +24,7 @@ allowed-tools:
   - mcp__stripe__stripe_api_read
   - mcp__stripe__stripe_api_write
   - mcp__stripe__stripe_api_details
-  - mcp__stripe__stripe_api_search
+  - mcp__stripe__stripe_search
   - mcp__stripe__search_stripe_documentation
 
 ---
@@ -48,7 +48,8 @@ The sections below are a quick reference for common pitfalls and points of confu
 
 ### Using operations
 
-- Find provisioning operations with the `stripe_api_search` tool. Set `intent` to the action, such as `list` or `create`, and `resource` to a specific phrase such as `provisioning resources` or `provisioning provider connections`. Use `stripe_api_details` to read the full schema before calling an operation.
+- Find provisioning API operations with `stripe_search`. Pass the action and resource together in `query`, for example `Find the API operation to list provisioning resources` or `Find the API operation to create a provisioning provider connection`.
+- Use `stripe_api_details` to read the full schema before calling an operation.
 - Provisioning operations are named `PostV2Provisioning*` and `GetV2Provisioning*`. Call them through `stripe_api_write` and `stripe_api_read`; no tool has those names itself.
 
 ### Onboarding
