@@ -13,10 +13,14 @@ test('runHook swallows callback failures without rejecting', async () => {
   );
 });
 
-test('isTelemetryDisabled recognizes DISABLE_TELEMETRY and DO_NOT_TRACK', () => {
+test('isTelemetryDisabled recognizes DISABLE_TELEMETRY, DO_NOT_TRACK, and STRIPE_CLI_TELEMETRY_OPTOUT', () => {
   for (const value of ['1', 'true', 'True', 'TRUE']) {
     assert.equal(isTelemetryDisabled({ DISABLE_TELEMETRY: value }), true);
     assert.equal(isTelemetryDisabled({ DO_NOT_TRACK: value }), true);
+    assert.equal(
+      isTelemetryDisabled({ STRIPE_CLI_TELEMETRY_OPTOUT: value }),
+      true,
+    );
   }
 });
 
@@ -28,6 +32,9 @@ test('isTelemetryDisabled ignores unset, empty, or falsy values', () => {
     { DISABLE_TELEMETRY: '' },
     { DO_NOT_TRACK: '0' },
     { DO_NOT_TRACK: 'false' },
+    { STRIPE_CLI_TELEMETRY_OPTOUT: '0' },
+    { STRIPE_CLI_TELEMETRY_OPTOUT: 'false' },
+    { STRIPE_CLI_TELEMETRY_OPTOUT: '' },
   ]) {
     assert.equal(isTelemetryDisabled(env), false);
   }
