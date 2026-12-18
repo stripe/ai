@@ -77,7 +77,7 @@ Create a connected account using Accounts v2:
 ```curl
 curl -X POST https://api.stripe.com/v2/core/accounts \
   -H "Authorization: Bearer <<YOUR_SECRET_KEY>>" \
-  -H "Stripe-Version: 2026-11-18.preview" \
+  -H "Stripe-Version: 2026-12-16.preview" \
   --json '{
     "contact_email": "seller@example.com",
     "display_name": "Seller Name",
@@ -149,7 +149,7 @@ This Stripe-managed-pricing configuration (Express dashboard + Stripe-managed pr
 ```curl
 curl -X POST https://api.stripe.com/v2/core/accounts \
   -H "Authorization: Bearer <<YOUR_SECRET_KEY>>" \
-  -H "Stripe-Version: 2026-11-18.preview" \
+  -H "Stripe-Version: 2026-12-16.preview" \
   --json '{
     "contact_email": "merchant@example.com",
     "display_name": "Merchant Name",
