@@ -108,7 +108,7 @@
         "currency": "usd",
         "customer": "${customer_billie:id}",
         "payment_method": "${pm_billie:id}",
-        "payment_method_types": ["card"],
+        "allowed_payment_method_types": ["card"],
         "confirm": true,
         "off_session": true
       }
@@ -122,7 +122,7 @@
         "currency": "usd",
         "customer": "${customer_chaim:id}",
         "payment_method": "${pm_chaim:id}",
-        "payment_method_types": ["card"],
+        "allowed_payment_method_types": ["card"],
         "confirm": true,
         "off_session": true
       }
