@@ -22,7 +22,6 @@ allowed-tools:
   - Read
   - WebFetch
   - mcp__stripe__stripe_api_read
-  - mcp__stripe__stripe_api_write
   - mcp__stripe__stripe_api_details
   - mcp__stripe__stripe_search
   - mcp__stripe__search_stripe_documentation
