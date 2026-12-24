@@ -22,7 +22,7 @@ If the CLI is missing or its output says a newer version is required, install or
 curl -fsSL https://cli.stripe.com/install.sh | sh
 ```
 
-Follow the installer’s PATH instructions, then run `stripe --version` to verify that the CLI is available before continuing. For other platforms, follow the [installation](https://docs.stripe.com/cli/install) or [upgrade](https://docs.stripe.com/cli/upgrade) instructions.
+Follow the installer’s PATH instructions, then run `stripe --version` to verify that the CLI is available before continuing. For other platforms, follow the [installation](https://docs.stripe.com/cli/install) or [update](https://docs.stripe.com/cli/update) instructions.
 
 Then ensure the Projects plugin is installed:
 

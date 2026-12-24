@@ -135,7 +135,7 @@ On macOS or Linux, use the install script to install or upgrade the Stripe CLI i
 curl -fsSL https://cli.stripe.com/install.sh | sh
 ```
 
-Follow the installer’s PATH instructions, then run `stripe --version` to verify that the CLI is available before continuing. For other platforms, follow the [installation](https://docs.stripe.com/cli/install) or [upgrade](https://docs.stripe.com/cli/upgrade) instructions.
+Follow the installer’s PATH instructions, then run `stripe --version` to verify that the CLI is available before continuing. For other platforms, follow the [installation](https://docs.stripe.com/cli/install) or [update](https://docs.stripe.com/cli/update) instructions.
 
 If the Directory plugin is missing, install it after the user approves.
 
