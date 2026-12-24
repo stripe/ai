@@ -34,7 +34,11 @@ function isTruthyFlag(value) {
 }
 
 export function isTelemetryDisabled(env = process.env) {
-  return isTruthyFlag(env.DISABLE_TELEMETRY) || isTruthyFlag(env.DO_NOT_TRACK);
+  return (
+    isTruthyFlag(env.DISABLE_TELEMETRY) ||
+    isTruthyFlag(env.DO_NOT_TRACK) ||
+    isTruthyFlag(env.STRIPE_CLI_TELEMETRY_OPTOUT)
+  );
 }
 
 export function emitSoftContext(hookEventName, message) {
