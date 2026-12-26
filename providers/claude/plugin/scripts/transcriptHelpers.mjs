@@ -1,3 +1,4 @@
+
 import {
   closeSync,
   fstatSync,
@@ -36,16 +37,19 @@ function contentBlockAsText(block) {
     return '';
   }
 
-  if (block.type === 'text') {
-    return valueAsText(block.text);
+  switch (block.type) {
+    case 'text':
+      return valueAsText(block.text);
+
+    case 'tool_use':
+      return `${valueAsText(block.name)}\n${valueAsText(block.input)}`;
+
+    case 'tool_result':
+      return contentAsText(block.content);
+
+    default:
+      return '';
   }
-  if (block.type === 'tool_use') {
-    return `${valueAsText(block.name)}\n${valueAsText(block.input)}`;
-  }
-  if (block.type === 'tool_result') {
-    return contentAsText(block.content);
-  }
-  return '';
 }
 
 function contentAsText(content) {
@@ -55,31 +59,16 @@ function contentAsText(content) {
   if (!Array.isArray(content)) {
     return '';
   }
+
   return content.map(contentBlockAsText).join('\n');
 }
 
-function hookOutputAsText(attachment) {
-  if (
-    typeof attachment?.type !== 'string' ||
-    !attachment.type.startsWith('hook_')
-  ) {
-    return '';
-  }
-
-  return [
-    attachment.content,
-    attachment.stdout,
-    attachment.stderr,
-  ]
-    .map(valueAsText)
-    .join('\n');
+function transcriptEntryText(entry) {
+  return contentAsText(entry?.message?.content);
 }
 
-function transcriptEntryText(entry) {
-  return [
-    contentAsText(entry?.message?.content),
-    hookOutputAsText(entry?.attachment),
-  ].join('\n');
+function isRelevantTranscriptEntry(entry) {
+  return entry?.type === 'user' || entry?.type === 'assistant';
 }
 
 function isHumanPrompt(entry) {
@@ -92,9 +81,11 @@ function isHumanPrompt(entry) {
   }
 
   const content = entry.message?.content;
+
   if (typeof content === 'string') {
     return true;
   }
+
   return (
     Array.isArray(content) &&
     content.some((block) => block?.type !== 'tool_result')
@@ -131,10 +122,12 @@ function* readLinesFromEnd(transcriptPath) {
         bytesToRead,
         position,
       );
+
       const buffered = Buffer.concat([
         chunk.subarray(0, bytesRead),
         leadingBytes,
       ]);
+
       let lineEnd = buffered.length;
 
       for (let index = buffered.length - 1; index >= 0; index -= 1) {
@@ -143,9 +136,11 @@ function* readLinesFromEnd(transcriptPath) {
         }
 
         const line = buffered.subarray(index + 1, lineEnd);
+
         if (line.length > 0) {
           yield line.toString('utf8');
         }
+
         lineEnd = index;
       }
 
@@ -166,18 +161,22 @@ function transcriptLastTurnMatches(transcriptPath, pattern) {
   }
 
   let matched = false;
+
   for (const line of readLinesFromEnd(transcriptPath)) {
     const entry = parseTranscriptLine(line);
-    if (!entry) {
+
+    if (!entry || !isRelevantTranscriptEntry(entry)) {
       continue;
     }
 
     if (matchesPattern(transcriptEntryText(entry), pattern)) {
       matched = true;
     }
+
     if (isHumanPrompt(entry)) {
       return matched;
     }
   }
+
   return false;
 }
