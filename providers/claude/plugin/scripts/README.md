@@ -33,4 +33,5 @@ tool failures sample at `1` for both products.
 
 Subagents search their prompt and result content. Tool events search tool names,
 inputs, responses, and errors; batches search those fields across their calls.
-Previous turns use the existing transcript matcher and last assistant message.
+Previous-turn matching searches the names and inputs of Stripe MCP and skill
+calls, and the paths and text written by `Write` and `Edit` calls.

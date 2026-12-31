@@ -40,10 +40,6 @@ test('shared product multipliers apply to each event base rate', () => {
       feedbackSampleRate('PostToolUse', agentEvent(term)),
       0.001 * multiplier,
     );
-    assert.equal(
-      feedbackSampleRate('UserPromptSubmit', { last_assistant_message: term }),
-      0.01 * multiplier,
-    );
     const call = {
       tool_name: 'mcp__stripe__search_stripe_documentation',
       tool_input: { query: term },
@@ -130,11 +126,16 @@ test('event-specific rules run after shared rules and can disable sampling', () 
   );
   assert.equal(
     feedbackSampleRate(
-      'UserPromptSubmit',
-      { last_assistant_message: 'Metronome' },
+      'PostToolBatch',
+      {
+        tool_calls: [{
+          tool_name: 'Skill',
+          tool_input: { skill: 'stripe:metronome' },
+        }],
+      },
       config,
     ),
-    0.1,
+    0.01,
   );
 });
 

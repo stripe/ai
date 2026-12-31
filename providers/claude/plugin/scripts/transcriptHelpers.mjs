@@ -5,81 +5,39 @@ import {
   readSync,
 } from 'node:fs';
 import { TRANSCRIPT_READ_CHUNK_BYTES } from './constants.mjs';
+import { isStripeToolCall } from './feedback.mjs';
 
-export function lastTurnMentioned(pattern, event) {
-  return (
-    matchesPattern(event?.last_assistant_message, pattern) ||
-    transcriptLastTurnMatches(event?.transcript_path, pattern)
-  );
-}
-
-function valueAsText(value) {
-  if (typeof value === 'string') {
-    return value;
+function toolActivityMatches(entry, pattern) {
+  const content = entry.message?.content;
+  if (entry.type !== 'assistant' || !Array.isArray(content)) {
+    return false;
   }
-  if (value === undefined || value === null) {
-    return '';
-  }
-  return JSON.stringify(value);
+  return content.some((block) => {
+    if (block?.type !== 'tool_use') {
+      return false;
+    }
+    if (block.name === 'Write' || block.name === 'Edit') {
+      const writtenText = block.name === 'Write'
+        ? block.input?.content
+        : block.input?.new_string;
+      return (
+        matchesPattern(block.input?.file_path, pattern) ||
+        matchesPattern(writtenText, pattern)
+      );
+    }
+    return (
+      isStripeToolCall({ tool_name: block.name }, block.input) &&
+      (matchesPattern(block.name, pattern) ||
+        matchesPattern(block.input, pattern))
+    );
+  });
 }
 
 function matchesPattern(value, pattern) {
   pattern.lastIndex = 0;
-  return pattern.test(valueAsText(value));
-}
-
-function contentBlockAsText(block) {
-  if (typeof block === 'string') {
-    return block;
-  }
-  if (!block || typeof block !== 'object') {
-    return '';
-  }
-
-  if (block.type === 'text') {
-    return valueAsText(block.text);
-  }
-  if (block.type === 'tool_use') {
-    return `${valueAsText(block.name)}\n${valueAsText(block.input)}`;
-  }
-  if (block.type === 'tool_result') {
-    return contentAsText(block.content);
-  }
-  return '';
-}
-
-function contentAsText(content) {
-  if (typeof content === 'string') {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return '';
-  }
-  return content.map(contentBlockAsText).join('\n');
-}
-
-function hookOutputAsText(attachment) {
-  if (
-    typeof attachment?.type !== 'string' ||
-    !attachment.type.startsWith('hook_')
-  ) {
-    return '';
-  }
-
-  return [
-    attachment.content,
-    attachment.stdout,
-    attachment.stderr,
-  ]
-    .map(valueAsText)
-    .join('\n');
-}
-
-function transcriptEntryText(entry) {
-  return [
-    contentAsText(entry?.message?.content),
-    hookOutputAsText(entry?.attachment),
-  ].join('\n');
+  return pattern.test(
+    typeof value === 'string' ? value : JSON.stringify(value ?? ''),
+  );
 }
 
 function isHumanPrompt(entry) {
@@ -160,7 +118,8 @@ function* readLinesFromEnd(transcriptPath) {
   }
 }
 
-function transcriptLastTurnMatches(transcriptPath, pattern) {
+export function lastTurnMatches(pattern, event) {
+  const transcriptPath = event?.transcript_path;
   if (typeof transcriptPath !== 'string' || !transcriptPath) {
     return false;
   }
@@ -172,12 +131,10 @@ function transcriptLastTurnMatches(transcriptPath, pattern) {
       continue;
     }
 
-    if (matchesPattern(transcriptEntryText(entry), pattern)) {
-      matched = true;
-    }
     if (isHumanPrompt(entry)) {
       return matched;
     }
+    matched ||= toolActivityMatches(entry, pattern);
   }
   return false;
 }

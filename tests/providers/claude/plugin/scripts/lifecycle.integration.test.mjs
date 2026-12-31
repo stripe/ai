@@ -39,12 +39,23 @@ function writeTranscriptEntries(t, entries) {
   return transcriptPath;
 }
 
-function writeTranscript(t, prompt) {
+function assistantToolCall(name, input) {
+  return {
+    type: 'assistant',
+    message: {
+      role: 'assistant',
+      content: [{ type: 'tool_use', name, input }],
+    },
+  };
+}
+
+function writeTranscript(t, prompt, ...entries) {
   return writeTranscriptEntries(t, [
     {
       type: 'user',
       message: { role: 'user', content: prompt },
     },
+    ...entries,
   ]);
 }
 
@@ -117,7 +128,11 @@ test('feedback prompts provide direct, valid CLI guidance', () => {
 });
 
 test('sampled UserPromptSubmit emits feedback about the previous turn', (t) => {
-  const transcriptPath = writeTranscript(t, 'Help me integrate Stripe');
+  const transcriptPath = writeTranscript(
+    t,
+    'Help me integrate Stripe',
+    assistantToolCall('Skill', { skill: 'stripe:stripe-docs' }),
+  );
   const event = {
     hook_event_name: 'UserPromptSubmit',
     prompt: 'What should I do next?',
@@ -158,17 +173,14 @@ test('UserPromptSubmit checks only the immediately preceding turn', (t) => {
       type: 'user',
       message: { role: 'user', content: 'Help me integrate Stripe' },
     },
-    {
-      type: 'assistant',
-      message: { role: 'assistant', content: 'Done.' },
-    },
+    assistantToolCall('Skill', { skill: 'stripe:stripe-docs' }),
     {
       type: 'user',
-      message: { role: 'user', content: 'Now explain CSS grid' },
+      message: { role: 'user', content: 'Now draw a shirt with stripes' },
     },
     {
       type: 'assistant',
-      message: { role: 'assistant', content: 'Use display: grid.' },
+      message: { role: 'assistant', content: 'I used blue stripes.' },
     },
   ]);
 
@@ -437,7 +449,7 @@ test('sampled PostToolUse treats Metronome-related Agent work as Stripe work', (
   });
 });
 
-test('lifecycle hooks use product multipliers at their event base rates', () => {
+test('lifecycle hooks use product multipliers at their event base rates', (t) => {
   for (const term of ['Stripe', 'Stripe and Metronome']) {
     for (const [script, event, draw, message] of [
       [
@@ -464,7 +476,15 @@ test('lifecycle hooks use product multipliers at their event base rates', () => 
       ],
       [
         'lifecycle/userPromptSubmit.mjs',
-        { last_assistant_message: term },
+        {
+          transcript_path: writeTranscript(
+            t,
+            'Search the docs',
+            assistantToolCall('mcp__stripe__search_stripe_documentation', {
+              query: term,
+            }),
+          ),
+        },
         0.05,
         PER_TURN_FEEDBACK_MESSAGE,
       ],
@@ -596,7 +616,11 @@ exit 0
       ),
     );
 
-    const transcriptPath = writeTranscript(t, 'Help me integrate Stripe');
+    const transcriptPath = writeTranscript(
+      t,
+      'Help me integrate Stripe',
+      assistantToolCall('Skill', { skill: 'stripe:stripe-docs' }),
+    );
     assertSilentHook(
       runLifecycle(
         'lifecycle/userPromptSubmit.mjs',
