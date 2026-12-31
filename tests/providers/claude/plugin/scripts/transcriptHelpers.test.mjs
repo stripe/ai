@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { feedbackSampleRate } from '../../../../../providers/claude/plugin/scripts/feedbackSampling.mjs';
-import { lastTurnMentioned } from '../../../../../providers/claude/plugin/scripts/transcriptHelpers.mjs';
+import { lastTurnToolActivityMatches } from '../../../../../providers/claude/plugin/scripts/transcriptHelpers.mjs';
 
 function writeTranscript(t, entries) {
   const directory = mkdtempSync(join(tmpdir(), 'stripe-transcript-'));
@@ -38,162 +38,101 @@ function assistantContent(content, metadata = {}) {
   };
 }
 
-test('ignores matches before the latest user turn', (t) => {
-  const transcriptPath = writeTranscript(t, [
-    userPrompt('Help me integrate Stripe'),
-    assistantContent([{ type: 'text', text: 'Here is the integration.' }]),
-    userPrompt('Now explain CSS grid'),
-    assistantContent([{ type: 'text', text: 'Use display: grid.' }]),
-  ]);
-
-  assert.equal(
-    lastTurnMentioned(/stripe/i, {
-      transcript_path: transcriptPath,
-      last_assistant_message: 'Use display: grid.',
-    }),
-    false,
-  );
-});
+function toolUse(name, input) {
+  return { type: 'tool_use', name, input };
+}
 
 test('requires a previous user turn', (t) => {
   const transcriptPath = writeTranscript(t, [
-    {
-      type: 'attachment',
-      attachment: {
-        type: 'hook_additional_context',
-        content: ['The Stripe CLI is available'],
-      },
-    },
+    assistantContent([toolUse('Skill', { skill: 'stripe:stripe-docs' })]),
   ]);
 
   assert.equal(
-    lastTurnMentioned(/stripe/i, {
-      transcript_path: transcriptPath,
-    }),
+    lastTurnToolActivityMatches(/stripe/i, { transcript_path: transcriptPath }),
     false,
   );
 });
 
-test('finds a pattern in tool inputs, tool results, and hook output', (t) => {
-  const cases = [
-    assistantContent([
-      {
-        type: 'tool_use',
-        name: 'Write',
-        input: {
-          file_path: '/tmp/client.js',
-          content: "import Stripe from 'stripe';",
-        },
-      },
-    ]),
-    {
-      type: 'user',
-      message: {
-        role: 'user',
-        content: [
-          {
-            type: 'tool_result',
-            content: 'Installed stripe successfully',
-          },
-        ],
-      },
-    },
-    {
-      type: 'attachment',
-      attachment: {
-        type: 'hook_additional_context',
-        content: ['Stripe feedback is available'],
-      },
-    },
-  ];
+test('accepts patterns unrelated to either product', (t) => {
+  const transcriptPath = writeTranscript(t, [
+    userPrompt('Update the client'),
+    assistantContent([toolUse('Write', { content: 'function checkout() {}' })]),
+  ]);
 
-  for (const entry of cases) {
+  assert.equal(
+    lastTurnToolActivityMatches(/checkout/i, { transcript_path: transcriptPath }),
+    true,
+  );
+});
+
+test('samples matching product activity in plugin calls and writes', (t) => {
+  for (const [call, rate] of [
+    [toolUse('mcp__plugin_stripe_stripe__list_products', {}), 0.01],
+    [toolUse('mcp__stripe__list_products', {}), 0.01],
+    [toolUse('mcp__stripe__search', { query: 'Metronome' }), 0.1],
+    [toolUse('Skill', { skill: 'stripe:stripe-docs' }), 0.01],
+    [toolUse('Skill', { skill: 'stripe:metronome' }), 0.1],
+    [toolUse('Skill', { skill: 'metronome-rate-cards' }), 0.1],
+    ...[['Stripe', 0.01], ['Metronome', 0.1]].flatMap(([term, rate]) => [
+      [toolUse('Write', { file_path: `/app/${term}Client.js`, content: '' }), rate],
+      [toolUse('Write', { file_path: '/app/client.js', content: `// ${term}` }), rate],
+    ]),
+  ]) {
     const transcriptPath = writeTranscript(t, [
-      userPrompt('Complete the payment task'),
-      entry,
-      assistantContent([{ type: 'text', text: 'Done.' }]),
+      userPrompt('Update the client'),
+      assistantContent([call]),
     ]);
+
     assert.equal(
-      lastTurnMentioned(/stripe/i, {
-        transcript_path: transcriptPath,
-        last_assistant_message: 'Done.',
-      }),
-      true,
+      feedbackSampleRate('UserPromptSubmit', { transcript_path: transcriptPath }),
+      rate,
+      JSON.stringify(call),
     );
   }
 });
 
-test('checks the final assistant message but ignores transcript metadata', (t) => {
-  const transcriptPath = writeTranscript(t, [
-    userPrompt('Complete the payment task', {
-      cwd: '/Users/example/stripe/project',
-      gitBranch: 'stripe-migration',
-    }),
-    assistantContent([{ type: 'text', text: 'Done.' }], {
-      cwd: '/Users/example/stripe/project',
-      gitBranch: 'stripe-migration',
-    }),
-  ]);
+test('ignores incidental mentions of either product in the previous turn', (t) => {
+  for (const term of ['Stripe', 'Metronome']) {
+    const cases = [
+      userPrompt(`Explain ${term}`),
+      assistantContent([{ type: 'text', text: `I explained ${term}.` }]),
+      assistantContent([toolUse('Read', { file_path: `${term}.js` })]),
+      assistantContent([toolUse('Edit', { new_string: term })]),
+      assistantContent([toolUse('Skill', { skill: `other:${term}` })]),
+      assistantContent([toolUse(`mcp__other__${term}`, {})]),
+      assistantContent([toolUse('Write', { file_path: 'shirt.svg', content: '<svg />' })], {
+        cwd: `/app/${term}`,
+      }),
+      {
+        type: 'user',
+        message: {
+          content: [{ type: 'tool_result', content: `${term} is available` }],
+        },
+      },
+      {
+        type: 'attachment',
+        attachment: {
+          type: 'hook_additional_context',
+          content: [`The ${term} CLI is available`],
+        },
+      },
+    ];
 
-  assert.equal(
-    lastTurnMentioned(/stripe/i, {
-      transcript_path: transcriptPath,
-      last_assistant_message: 'Done.',
-    }),
-    false,
-  );
-  assert.equal(
-    lastTurnMentioned(/stripe/i, {
-      transcript_path: transcriptPath,
-      last_assistant_message: 'The Stripe client is ready.',
-    }),
-    true,
-  );
-});
-
-test('accepts patterns unrelated to Stripe', (t) => {
-  const transcriptPath = writeTranscript(t, [
-    userPrompt('Help me configure Checkout'),
-    assistantContent([{ type: 'text', text: 'Done.' }]),
-  ]);
-
-  assert.equal(
-    lastTurnMentioned(/checkout/i, {
-      transcript_path: transcriptPath,
-      last_assistant_message: 'Done.',
-    }),
-    true,
-  );
-});
-
-test('provides per-turn Stripe feedback logic', (t) => {
-  const transcriptPath = writeTranscript(t, [
-    userPrompt('Help me configure Stripe'),
-    assistantContent([{ type: 'text', text: 'Done.' }]),
-  ]);
-
-  assert.equal(
-    feedbackSampleRate('UserPromptSubmit', {
-      transcript_path: transcriptPath,
-      last_assistant_message: 'Done.',
-    }),
-    0.01,
-  );
-});
-
-test('treats Metronome work as Stripe work for per-turn feedback', (t) => {
-  const transcriptPath = writeTranscript(t, [
-    userPrompt('Help me ingest usage events into Metronome'),
-    assistantContent([{ type: 'text', text: 'Done.' }]),
-  ]);
-
-  assert.equal(
-    feedbackSampleRate('UserPromptSubmit', {
-      transcript_path: transcriptPath,
-      last_assistant_message: 'Done.',
-    }),
-    0.1,
-  );
+    for (const entry of cases) {
+      const transcriptPath = writeTranscript(t, [
+        userPrompt('Update the project'),
+        entry,
+      ]);
+      assert.equal(
+        feedbackSampleRate('UserPromptSubmit', {
+          transcript_path: transcriptPath,
+          last_assistant_message: `I explained ${term}.`,
+        }),
+        0,
+        JSON.stringify(entry),
+      );
+    }
+  }
 });
 
 test('reads a latest-turn entry larger than one transcript chunk', (t) => {
@@ -215,17 +154,17 @@ test('reads a latest-turn entry larger than one transcript chunk', (t) => {
   ]);
 
   assert.equal(
-    lastTurnMentioned(/stripe/i, {
+    feedbackSampleRate('UserPromptSubmit', {
       transcript_path: transcriptPath,
       last_assistant_message: 'Done.',
     }),
-    true,
+    0.01,
   );
 });
 
 test('throws when the transcript file is missing', () => {
   assert.throws(() =>
-    lastTurnMentioned(/stripe/i, {
+    lastTurnToolActivityMatches(/stripe/i, {
       transcript_path: join(tmpdir(), 'missing-stripe-transcript.jsonl'),
     }),
   );
