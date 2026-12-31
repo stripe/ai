@@ -65,7 +65,7 @@ test('accepts patterns unrelated to either product', (t) => {
   );
 });
 
-test('samples matching product activity in plugin calls and writes', (t) => {
+test('samples matching product activity in plugin calls and file changes', (t) => {
   for (const [call, rate] of [
     [toolUse('mcp__plugin_stripe_stripe__list_products', {}), 0.01],
     [toolUse('mcp__stripe__list_products', {}), 0.01],
@@ -76,6 +76,16 @@ test('samples matching product activity in plugin calls and writes', (t) => {
     ...[['Stripe', 0.01], ['Metronome', 0.1]].flatMap(([term, rate]) => [
       [toolUse('Write', { file_path: `/app/${term}Client.js`, content: '' }), rate],
       [toolUse('Write', { file_path: '/app/client.js', content: `// ${term}` }), rate],
+      [toolUse('Edit', {
+        file_path: `/app/${term}Client.mjs`,
+        old_string: '// Before',
+        new_string: '// After',
+      }), rate],
+      [toolUse('Edit', {
+        file_path: '/app/notes.md',
+        old_string: 'Before',
+        new_string: `Notes on ${term}`,
+      }), rate],
     ]),
   ]) {
     const transcriptPath = writeTranscript(t, [
@@ -97,7 +107,11 @@ test('ignores incidental mentions of either product in the previous turn', (t) =
       userPrompt(`Explain ${term}`),
       assistantContent([{ type: 'text', text: `I explained ${term}.` }]),
       assistantContent([toolUse('Read', { file_path: `${term}.js` })]),
-      assistantContent([toolUse('Edit', { new_string: term })]),
+      assistantContent([toolUse('Edit', {
+        file_path: '/app/client.mjs',
+        old_string: '// Before',
+        new_string: '// After',
+      })]),
       assistantContent([toolUse('Skill', { skill: `other:${term}` })]),
       assistantContent([toolUse(`mcp__other__${term}`, {})]),
       assistantContent([toolUse('Write', { file_path: 'shirt.svg', content: '<svg />' })], {

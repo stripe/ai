@@ -16,10 +16,13 @@ function toolActivityMatches(entry, pattern) {
     if (block?.type !== 'tool_use') {
       return false;
     }
-    if (block.name === 'Write') {
+    if (block.name === 'Write' || block.name === 'Edit') {
+      const writtenText = block.name === 'Write'
+        ? block.input?.content
+        : block.input?.new_string;
       return (
         matchesPattern(block.input?.file_path, pattern) ||
-        matchesPattern(block.input?.content, pattern)
+        matchesPattern(writtenText, pattern)
       );
     }
     return (
