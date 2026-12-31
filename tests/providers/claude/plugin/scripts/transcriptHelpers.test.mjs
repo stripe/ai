@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { feedbackSampleRate } from '../../../../../providers/claude/plugin/scripts/feedbackSampling.mjs';
-import { lastTurnToolActivityMatches } from '../../../../../providers/claude/plugin/scripts/transcriptHelpers.mjs';
+import { lastTurnMatches } from '../../../../../providers/claude/plugin/scripts/transcriptHelpers.mjs';
 
 function writeTranscript(t, entries) {
   const directory = mkdtempSync(join(tmpdir(), 'stripe-transcript-'));
@@ -48,7 +48,7 @@ test('requires a previous user turn', (t) => {
   ]);
 
   assert.equal(
-    lastTurnToolActivityMatches(/stripe/i, { transcript_path: transcriptPath }),
+    lastTurnMatches(/stripe/i, { transcript_path: transcriptPath }),
     false,
   );
 });
@@ -60,7 +60,7 @@ test('accepts patterns unrelated to either product', (t) => {
   ]);
 
   assert.equal(
-    lastTurnToolActivityMatches(/checkout/i, { transcript_path: transcriptPath }),
+    lastTurnMatches(/checkout/i, { transcript_path: transcriptPath }),
     true,
   );
 });
@@ -164,7 +164,7 @@ test('reads a latest-turn entry larger than one transcript chunk', (t) => {
 
 test('throws when the transcript file is missing', () => {
   assert.throws(() =>
-    lastTurnToolActivityMatches(/stripe/i, {
+    lastTurnMatches(/stripe/i, {
       transcript_path: join(tmpdir(), 'missing-stripe-transcript.jsonl'),
     }),
   );

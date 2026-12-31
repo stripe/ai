@@ -115,7 +115,7 @@ function* readLinesFromEnd(transcriptPath) {
   }
 }
 
-export function lastTurnToolActivityMatches(pattern, event) {
+export function lastTurnMatches(pattern, event) {
   const transcriptPath = event?.transcript_path;
   if (typeof transcriptPath !== 'string' || !transcriptPath) {
     return false;
@@ -128,12 +128,10 @@ export function lastTurnToolActivityMatches(pattern, event) {
       continue;
     }
 
-    if (!matched && toolActivityMatches(entry, pattern)) {
-      matched = true;
-    }
     if (isHumanPrompt(entry)) {
       return matched;
     }
+    matched ||= toolActivityMatches(entry, pattern);
   }
   return false;
 }
